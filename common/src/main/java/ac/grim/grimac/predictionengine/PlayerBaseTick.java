@@ -12,6 +12,7 @@ import ac.grim.grimac.utils.math.Vector3dm;
 import ac.grim.grimac.utils.math.VectorUtils;
 import ac.grim.grimac.utils.nmsutil.BlockProperties;
 import ac.grim.grimac.utils.nmsutil.Collisions;
+import ac.grim.grimac.utils.nmsutil.DimensionUtil;
 import ac.grim.grimac.utils.nmsutil.FluidTypeFlowing;
 import ac.grim.grimac.utils.nmsutil.GetBoundingBox;
 import com.github.retrooper.packetevents.PacketEvents;
@@ -19,7 +20,6 @@ import com.github.retrooper.packetevents.manager.server.ServerVersion;
 import com.github.retrooper.packetevents.protocol.attribute.Attributes;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.world.BlockFace;
-import com.github.retrooper.packetevents.protocol.world.attributes.EnvironmentAttributes;
 import com.github.retrooper.packetevents.protocol.world.states.type.StateType;
 import com.github.retrooper.packetevents.util.Vector3d;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerUpdateAttributes;
@@ -145,11 +145,8 @@ public final class PlayerBaseTick {
         player.fluidHeight.clear();
         updateInWaterStateAndDoWaterCurrentPushing(player);
 
-        final boolean fastLava = SERVER_SUPPORT_ENVIRONMENT_ATTRIBUTES && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_11)
-                ? player.dimensionType.getAttributes().getOrDefault(EnvironmentAttributes.GAMEPLAY_FAST_LAVA)
-                : player.dimensionType.isUltraWarm();
-
-        final double multiplier = fastLava ? 0.007 : 0.0023333333333333335;
+        final double multiplier = DimensionUtil.lavaPushScale(player.dimensionType,
+                SERVER_SUPPORT_ENVIRONMENT_ATTRIBUTES && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_11));
         // 1.15 and below clients use block collisions to check for being in lava
         if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_16))
             player.wasTouchingLava = updateFluidHeightAndDoFluidPushing(player, FluidTag.LAVA, multiplier);
@@ -552,11 +549,7 @@ public final class PlayerBaseTick {
             }
 
             if (inLava) {
-                final boolean fastLava = SERVER_SUPPORT_ENVIRONMENT_ATTRIBUTES
-                        ? player.dimensionType.getAttributes().getOrDefault(EnvironmentAttributes.GAMEPLAY_FAST_LAVA)
-                        : player.dimensionType.isUltraWarm();
-
-                final double scale = fastLava ? 0.007 : 0.0023333333333333335;
+                final double scale = DimensionUtil.lavaPushScale(player.dimensionType, SERVER_SUPPORT_ENVIRONMENT_ATTRIBUTES);
                 player.fluidInteraction.applyCurrentTo(FluidTag.LAVA, player, scale);
             }
         }

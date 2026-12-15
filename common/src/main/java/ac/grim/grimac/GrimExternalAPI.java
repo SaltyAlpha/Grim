@@ -236,6 +236,11 @@ public class GrimExternalAPI implements GrimAbstractAPI, ConfigReloadObserver, S
         }
     }
 
+    static String formatTPS(double tps) {
+        // Folia has no single server-wide TPS reading.
+        return Double.isFinite(tps) ? String.format("%.2f", tps) : "N/A";
+    }
+
     private void updateVariables() {
         variableReplacements.putIfAbsent("%player%", GrimUser::getName);
         variableReplacements.putIfAbsent("%uuid%", user -> user.getUniqueId().toString());
@@ -244,7 +249,7 @@ public class GrimExternalAPI implements GrimAbstractAPI, ConfigReloadObserver, S
         variableReplacements.putIfAbsent("%h_sensitivity%", user -> ((int) Math.round(user.getHorizontalSensitivity() * 200)) + "");
         variableReplacements.putIfAbsent("%v_sensitivity%", user -> ((int) Math.round(user.getVerticalSensitivity() * 200)) + "");
         variableReplacements.putIfAbsent("%fast_math%", user -> !user.isVanillaMath() + "");
-        variableReplacements.putIfAbsent("%tps%", user -> String.format("%.2f", GrimAPI.INSTANCE.getPlatformServer().getTPS()));
+        variableReplacements.putIfAbsent("%tps%", user -> formatTPS(GrimAPI.INSTANCE.getPlatformServer().getTPS()));
         variableReplacements.putIfAbsent("%version%", GrimUser::getVersionName);
         // static variables
         staticReplacements.put("%prefix%", MessageUtil.translateAlternateColorCodes('&', GrimAPI.INSTANCE.getConfigManager().getPrefix()));
