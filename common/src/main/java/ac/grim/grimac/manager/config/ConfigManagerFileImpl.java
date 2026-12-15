@@ -16,25 +16,31 @@ import java.nio.file.Files;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 import java.util.logging.Logger;
 
 public class ConfigManagerFileImpl implements ConfigManager, BasicReloadable {
 
-    private final DynamicConfig config;
-    private boolean initialized = false;
+    private final Supplier<File> dataFolder;
+    private volatile DynamicConfig config = new DynamicConfig();
+    private volatile boolean loaded;
 
     public ConfigManagerFileImpl() {
-        config = new DynamicConfig();
+        this(() -> GrimAPI.INSTANCE.getGrimPlugin().getDataFolder());
+    }
+
+    ConfigManagerFileImpl(Supplier<File> dataFolder) {
+        this.dataFolder = dataFolder;
     }
 
     private File getConfigFile(String path) {
-        return new File(GrimAPI.INSTANCE.getGrimPlugin().getDataFolder(), path);
+        return new File(dataFolder.get(), path);
     }
 
     /** Backend ids whose per-backend yml gets loaded + auto-updated alongside the user-facing files. */
     static final List<String> BACKEND_IDS = List.of("sqlite", "mysql", "postgres", "mongo", "redis");
 
-    private void runConfigUpdates() {
+    private void runConfigUpdates(Language language) {
         Logger logger = Logger.getLogger("grim-config");
         ConfigUpdater updater = new ConfigUpdater(GrimAPI.class, logger);
         // Use the multi-file API so cross-file migrations (e.g. config.yml
@@ -53,7 +59,7 @@ public class ConfigManagerFileImpl implements ConfigManager, BasicReloadable {
         // Pass the same language Configuralize resolved (after its own
         // all-or-nothing availability check above) so a zh operator gets
         // ZH-comment bundled defaults stamped on disk to match.
-        String langCode = config.getLanguage().getCode().toLowerCase();
+        String langCode = language.getCode().toLowerCase();
         try {
             updater.updateAll(batch, langCode);
         } catch (Exception e) {
@@ -63,36 +69,36 @@ public class ConfigManagerFileImpl implements ConfigManager, BasicReloadable {
 
     @Override
     public void reload() {
-        GrimAPI.INSTANCE.getGrimPlugin().getDataFolder().mkdirs();
-        if (!initialized) {
-            initialized = true;
-            config.addSource(GrimAPI.class, "config", getConfigFile("config.yml"));
-            config.addSource(GrimAPI.class, "messages", getConfigFile("messages.yml"));
-            config.addSource(GrimAPI.class, "discord", getConfigFile("discord.yml"));
-            config.addSource(GrimAPI.class, "punishments", getConfigFile("punishments.yml"));
-            // database.yml + per-backend files load through here too; their
-            // keys are namespaced under `database:` / `<id>:` wrappers so
-            // they don't collide with config.yml / discord.yml / each other
-            // when Configuralize merges everything into one keyspace.
-            config.addSource(GrimAPI.class, "database", getConfigFile("database.yml"));
-            for (String id : BACKEND_IDS) {
-                config.addSource(GrimAPI.class, "databases/" + id, getConfigFile("databases/" + id + ".yml"));
-            }
+        dataFolder.get().mkdirs();
+        // Configuralize mutates sources one at a time. Stage them off to the
+        // side so an error in a later file cannot publish a partial reload.
+        DynamicConfig candidate = new DynamicConfig(config.getLanguage());
+        candidate.addSource(GrimAPI.class, "config", getConfigFile("config.yml"));
+        candidate.addSource(GrimAPI.class, "messages", getConfigFile("messages.yml"));
+        candidate.addSource(GrimAPI.class, "discord", getConfigFile("discord.yml"));
+        candidate.addSource(GrimAPI.class, "punishments", getConfigFile("punishments.yml"));
+        // database.yml + per-backend files load through here too; their
+        // keys are namespaced under `database:` / `<id>:` wrappers so
+        // they don't collide with config.yml / discord.yml / each other
+        // when Configuralize merges everything into one keyspace.
+        candidate.addSource(GrimAPI.class, "database", getConfigFile("database.yml"));
+        for (String id : BACKEND_IDS) {
+            candidate.addSource(GrimAPI.class, "databases/" + id, getConfigFile("databases/" + id + ".yml"));
         }
 
         String languageCode = System.getProperty("user.language").toUpperCase();
 
         try {
-            config.setLanguage(Language.valueOf(languageCode));
+            candidate.setLanguage(Language.valueOf(languageCode));
         } catch (IllegalArgumentException ignored) { // not a valid language code
         }
 
         // Logic for system language
-        if (!config.isLanguageAvailable(config.getLanguage())) {
+        if (!candidate.isLanguageAvailable(candidate.getLanguage())) {
             String lang = languageCode.toUpperCase();
             LogUtil.info("Unknown user language " + lang + ".");
             LogUtil.info("If you fluently speak " + lang + " as well as English, see the GitHub repo to translate it!");
-            config.setLanguage(Language.EN);
+            candidate.setLanguage(Language.EN);
         }
 
         try {
@@ -101,7 +107,7 @@ public class ConfigManagerFileImpl implements ConfigManager, BasicReloadable {
             // into database.yml + databases/<id>.yml) can target files that
             // exist on disk. saveAllDefaults(false) is non-overwriting — the
             // operator's existing files keep their current content.
-            config.saveAllDefaults(false);
+            candidate.saveAllDefaults(false);
         } catch (IOException e) {
             throw new RuntimeException("Failed to save default config files", e);
         }
@@ -110,13 +116,16 @@ public class ConfigManagerFileImpl implements ConfigManager, BasicReloadable {
         // missing files. Idempotent on already-current configs. Versioned
         // backups (<name>.v<oldVersion>.bak) preserve operator-rollback
         // evidence across stacked migration steps.
-        runConfigUpdates();
+        runConfigUpdates(candidate.getLanguage());
 
         try {
-            config.loadAll();
+            candidate.loadAll();
         } catch (Exception e) {
             throw new RuntimeException("Failed to load config", e);
         }
+
+        config = candidate;
+        loaded = true;
     }
 
     private void upgrade() {
@@ -412,7 +421,7 @@ public class ConfigManagerFileImpl implements ConfigManager, BasicReloadable {
 
     @Override
     public boolean hasLoaded() {
-        return initialized;
+        return loaded;
     }
 
 }
