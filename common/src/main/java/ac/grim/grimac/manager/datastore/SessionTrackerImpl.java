@@ -9,6 +9,7 @@ import org.jetbrains.annotations.Nullable;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Concrete {@link SessionTracker}. The disabled-datastore path uses
@@ -46,18 +47,18 @@ public final class SessionTrackerImpl implements SessionTracker {
             State current = states.get(playerUuid);
             if (current == null) {
                 if (candidateSessionId == null) candidateSessionId = UUID.randomUUID();
-                State fresh = new State(candidateSessionId, now, now, now, meta);
+                State fresh = new State(candidateSessionId, now, now, now, meta, new AtomicReference<>());
                 if (states.putIfAbsent(playerUuid, fresh) == null) {
-                    emit(fresh, playerUuid, now, null); // closed_at stays OPEN while alive
+                    emit(fresh, playerUuid);
                     return fresh.sessionId;
                 }
                 // Lost the insert race — someone inserted between get and putIfAbsent. Retry as update.
                 continue;
             }
             State next = new State(current.sessionId, current.startedEpochMs, now, now,
-                    mergeMeta(current.cachedMeta, meta));
+                    mergeMeta(current.cachedMeta, meta), current.closed);
             if (states.replace(playerUuid, current, next)) {
-                emit(next, playerUuid, now, null);
+                emit(next, playerUuid);
                 return next.sessionId;
             }
             // CAS lost — state changed (close removed it, or another observe replaced it). Retry.
@@ -70,11 +71,11 @@ public final class SessionTrackerImpl implements SessionTracker {
         State current = states.get(playerUuid);
         if (current == null) return;
         if (now - current.lastEmittedEpochMs < heartbeatIntervalMs) return;
-        State next = new State(current.sessionId, current.startedEpochMs, now, now, current.cachedMeta);
+        State next = new State(current.sessionId, current.startedEpochMs, now, now, current.cachedMeta, current.closed);
         // CAS the new state in. If another thread (rare — pollData runs on a
         // single tick scheduler per player) beat us, just skip — they'll emit.
         if (states.replace(playerUuid, current, next)) {
-            emit(next, playerUuid, now, null);
+            emit(next, playerUuid);
         }
     }
 
@@ -82,12 +83,10 @@ public final class SessionTrackerImpl implements SessionTracker {
     public void close(@NotNull UUID playerUuid, long now, @NotNull ClientMeta meta) {
         State prev = states.remove(playerUuid);
         if (prev == null) return;
-        // Emit last_activity from the prev state (the last actual observation),
-        // closed_at = now (the disconnect timestamp). They diverge by design so
-        // crash recovery can stamp closed_at = last_activity for orphaned rows.
-        State closed = new State(prev.sessionId, prev.startedEpochMs, prev.lastActivityEpochMs, now,
-                mergeMeta(prev.cachedMeta, meta));
-        emit(closed, playerUuid, prev.lastActivityEpochMs, now);
+        // Publish the terminal state before reserving a queue position for
+        // the disconnect. A late writer for this same session must use it.
+        prev.closed.set(new Closure(prev.lastActivityEpochMs, now, mergeMeta(prev.cachedMeta, meta)));
+        emit(prev, playerUuid);
     }
 
     @Override
@@ -96,19 +95,22 @@ public final class SessionTrackerImpl implements SessionTracker {
         return s == null ? null : s.sessionId;
     }
 
-    private void emit(State s, UUID playerUuid, long now, @Nullable Long closedAt) {
-        final UUID sessionId = s.sessionId;
-        final long started = s.startedEpochMs;
-        final ClientMeta meta = s.cachedMeta;
-        store.submit(Categories.SESSION, e -> e
-                .sessionId(sessionId)
-                .playerUuid(playerUuid)
-                .startedEpochMs(started)
-                .lastActivityEpochMs(now)
-                .closedAtEpochMs(closedAt == null ? SessionRecord.OPEN : closedAt)
-                .clientBrand(meta.clientBrand())
-                .clientVersion(meta.clientVersion())
-                .startupId(startupId));
+    private void emit(State state, UUID playerUuid) {
+        store.submit(Categories.SESSION, e -> {
+            // The ring reserves a position before it invokes this editor. An
+            // open write reserved after the terminal write therefore observes
+            // the closure, even if its producer updated the map before quit.
+            Closure closure = state.closed.get();
+            ClientMeta meta = closure == null ? state.cachedMeta : closure.meta;
+            e.sessionId(state.sessionId)
+                    .playerUuid(playerUuid)
+                    .startedEpochMs(state.startedEpochMs)
+                    .lastActivityEpochMs(closure == null ? state.lastActivityEpochMs : closure.lastActivityEpochMs)
+                    .closedAtEpochMs(closure == null ? SessionRecord.OPEN : closure.closedAtEpochMs)
+                    .clientBrand(meta.clientBrand())
+                    .clientVersion(meta.clientVersion())
+                    .startupId(startupId);
+        });
     }
 
     private static ClientMeta mergeMeta(ClientMeta current, ClientMeta incoming) {
@@ -123,9 +125,12 @@ public final class SessionTrackerImpl implements SessionTracker {
         return incoming != null ? incoming : current;
     }
 
+    private record Closure(long lastActivityEpochMs, long closedAtEpochMs, ClientMeta meta) {}
+
     private record State(UUID sessionId,
                          long startedEpochMs,
                          long lastActivityEpochMs,
                          long lastEmittedEpochMs,
-                         ClientMeta cachedMeta) {}
+                         ClientMeta cachedMeta,
+                         AtomicReference<Closure> closed) {}
 }
