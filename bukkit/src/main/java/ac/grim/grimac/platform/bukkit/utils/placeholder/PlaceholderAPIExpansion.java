@@ -2,6 +2,7 @@ package ac.grim.grimac.platform.bukkit.utils.placeholder;
 
 import ac.grim.grimac.GrimAPI;
 import ac.grim.grimac.api.GrimUser;
+import ac.grim.grimac.platform.bukkit.GrimACBukkitLoaderPlugin;
 import ac.grim.grimac.player.GrimPlayer;
 import me.clip.placeholderapi.expansion.PlaceholderExpansion;
 import org.bukkit.OfflinePlayer;
@@ -28,6 +29,11 @@ public class PlaceholderAPIExpansion extends PlaceholderExpansion {
     @Override
     public @NotNull String getVersion() {
         return GrimAPI.INSTANCE.getExternalAPI().getGrimVersion();
+    }
+
+    @Override
+    public @NotNull String getRequiredPlugin() {
+        return GrimACBukkitLoaderPlugin.LOADER.getName();
     }
 
     @Override
