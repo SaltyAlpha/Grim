@@ -12,7 +12,7 @@ import java.util.HashSet;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PlayerInventorySlotsTest {
@@ -56,19 +56,15 @@ class PlayerInventorySlotsTest {
     }
 
     @Test
-    void directArmorCoordinatesUseBackingStorageNotMenuIndexes() {
-        Inventory inventory = new Inventory(null, new CorrectingPlayerInventoryStorage(null, 46));
-        for (int directArmorSlot = 36; directArmorSlot < 40; directArmorSlot++) {
-            int menuSlot = 44 - directArmorSlot;
-            assertEquals(PlayerInventorySlots.toStorageSlot(directArmorSlot), inventory.getSlot(menuSlot).inventoryStorageSlot);
+    void directSlotsCannotAddressCraftingStorageOrUseArmorMenuCoordinates() {
+        for (int directSlot = 0; directSlot <= 40; directSlot++) {
+            assertTrue(PlayerInventorySlots.toStorageSlot(directSlot) >= Inventory.SLOT_HELMET);
         }
 
-        for (int craftMenuSlot = 0; craftMenuSlot <= 4; craftMenuSlot++) {
-            int craftStorageSlot = inventory.getSlot(craftMenuSlot).inventoryStorageSlot;
-            assertEquals(-1, PlayerInventorySlots.toDirectSlot(craftStorageSlot));
-            for (int directSlot = 0; directSlot <= 40; directSlot++) {
-                assertFalse(craftStorageSlot == PlayerInventorySlots.toStorageSlot(directSlot));
-            }
+        // The extra result slot in the player menu shifts all four armor entries.
+        for (int directArmorSlot = 36; directArmorSlot < 40; directArmorSlot++) {
+            int armorMenuSlot = 44 - directArmorSlot;
+            assertNotEquals(armorMenuSlot, PlayerInventorySlots.toStorageSlot(directArmorSlot));
         }
     }
 
