@@ -37,7 +37,11 @@ dependencies {
     implementation(fabricApi.module("fabric-lifecycle-events-v1", fabric_version))
     compileOnly("net.fabricmc.fabric-api:fabric-api:$fabric_version")
 
-    implementation(project(":common"))
+    implementation(project(":common")) {
+        // Official-mapped Minecraft already provides Log4j's SLF4J 2 binding.
+        // Keep the JUL provider for Bukkit and older intermediary distributions only.
+        exclude(group = "org.slf4j", module = "slf4j-jdk14")
+    }
     implementation(project(":fabric:shared"))
     compileOnly(libs.packetevents.api)
     compileOnly("org.slf4j:slf4j-api:2.0.17")
