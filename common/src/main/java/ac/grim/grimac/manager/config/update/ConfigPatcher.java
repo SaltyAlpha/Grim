@@ -84,12 +84,48 @@ public final class ConfigPatcher {
 
     private void replaceScalarValue(NodePosition position, Object value) {
         String line = lines.get(position.lineIndex);
-        String valueStr = formatValue(value);
-        Pattern linePattern = Pattern.compile("^(\\s*[^:]+:\\s*)(.*?)(\\s*#.*)?$");
-        Matcher matcher = linePattern.matcher(line);
-        if (matcher.matches()) {
-            lines.set(position.lineIndex, matcher.group(1) + valueStr + (matcher.group(3) != null ? matcher.group(3) : ""));
+        int afterColon = line.indexOf(':') + 1;
+        if (afterColon == 0) return;
+        int valueStart = afterColon;
+        while (valueStart < line.length() && isSeparationSpace(line.charAt(valueStart))) valueStart++;
+
+        int commentStart = findScalarComment(line, valueStart);
+        String comment = "";
+        if (commentStart != -1) {
+            int separator = commentStart;
+            while (separator > valueStart && isSeparationSpace(line.charAt(separator - 1))) separator--;
+            comment = (separator == commentStart ? " " : "") + line.substring(separator);
         }
+
+        String prefix = line.substring(0, valueStart) + (valueStart == afterColon ? " " : "");
+        lines.set(position.lineIndex, prefix + formatValue(value) + comment);
+    }
+
+    private static int findScalarComment(String line, int valueStart) {
+        // A hash inside a quoted scalar, or an unseparated hash in plain
+        // text such as path#fragment, belongs to the old value.
+        char quote = 0;
+        for (int i = valueStart; i < line.length(); i++) {
+            char current = line.charAt(i);
+            if (i == valueStart && (current == '\'' || current == '"')) {
+                quote = current;
+            } else if (quote == 0) {
+                if (current == '#' && (i == valueStart || isSeparationSpace(line.charAt(i - 1)))) return i;
+            } else if (quote == '"' && current == '\\') {
+                i++;
+            } else if (current == quote) {
+                if (quote == '\'' && i + 1 < line.length() && line.charAt(i + 1) == quote) {
+                    i++; // YAML escapes single quotes by doubling them.
+                } else {
+                    quote = 0;
+                }
+            }
+        }
+        return -1;
+    }
+
+    private static boolean isSeparationSpace(char c) {
+        return c == ' ' || c == '\t';
     }
 
     private void replaceListBlock(NodePosition keyPosition, List<?> newList) {
