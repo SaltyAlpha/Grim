@@ -25,6 +25,7 @@ import ac.grim.grimac.platform.api.sender.Sender;
 import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.utils.anticheat.LogUtil;
 import ac.grim.grimac.utils.anticheat.MessageUtil;
+import ac.grim.grimac.utils.common.BrigadierArgumentUtil;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TextComponent;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -82,29 +83,34 @@ public class GrimHistory implements BuildableCommand {
         SuggestionProvider<Sender> violationPageSuggestions = violationPageSuggestions();
         SuggestionProvider<Sender> targetSuggestions = targetSuggestions(arguments);
 
-        commandManager.command(
-                commandManager.commandBuilder("grim", "grimac")
-                        .literal("history", "hist")
-                        .literal("repair")
-                        .literal("check-ids")
-                        .permission("grim.history.repair")
-                        .handler(this::handleRepairCheckIds)
-        );
+        // A Cloud subcommand alias can lose its children in Paper's native Brigadier tree.
+        // Register each spelling as a literal, sharing the same handlers and permissions.
+        for (String historyLiteral : List.of("history", "hist")) {
+            commandManager.command(
+                    commandManager.commandBuilder("grim", "grimac")
+                            .literal(historyLiteral)
+                            .literal("repair")
+                            .literal("check-ids")
+                            .permission("grim.history.repair")
+                            .handler(this::handleRepairCheckIds)
+            );
 
-        // Bare + 'player'-prefixed forms; the prefix is the escape hatch
-        // for players whose name collides with a sibling literal at the
-        // same tree depth (today: 'repair', 'player').
-        registerHistoryViewBranches(commandManager, false,
-                targetSuggestions, listPageNumberSuggestions,
-                sessionOrdinalSuggestions, violationPageSuggestions);
-        registerHistoryViewBranches(commandManager, true,
-                targetSuggestions, listPageNumberSuggestions,
-                sessionOrdinalSuggestions, violationPageSuggestions);
+            // Bare + 'player'-prefixed forms; the prefix is the escape hatch
+            // for players whose name collides with a sibling literal at the
+            // same tree depth (today: 'repair', 'player').
+            registerHistoryViewBranches(commandManager, historyLiteral, false,
+                    targetSuggestions, listPageNumberSuggestions,
+                    sessionOrdinalSuggestions, violationPageSuggestions);
+            registerHistoryViewBranches(commandManager, historyLiteral, true,
+                    targetSuggestions, listPageNumberSuggestions,
+                    sessionOrdinalSuggestions, violationPageSuggestions);
+        }
     }
 
     /** Registers the bare or {@code player}-prefixed view branches. */
     private void registerHistoryViewBranches(
             CommandManager<Sender> commandManager,
+            String historyLiteral,
             boolean withPlayerLiteral,
             SuggestionProvider<Sender> targetSuggestions,
             SuggestionProvider<Sender> listPageNumberSuggestions,
@@ -113,10 +119,11 @@ public class GrimHistory implements BuildableCommand {
         // Fresh builder per branch — reusing one cross-pollinates siblings.
         java.util.function.Supplier<Command.Builder<Sender>> base = () -> {
             Command.Builder<Sender> b = commandManager.commandBuilder("grim", "grimac")
-                    .literal("history", "hist")
+                    .literal(historyLiteral)
                     .permission("grim.history");
             if (withPlayerLiteral) b = b.literal("player");
-            return b.required("target", StringParser.stringParser(), targetSuggestions);
+            // Allow a quoted single argument for offline names like "*_Easy".
+            return b.required("target", StringParser.quotedStringParser(), targetSuggestions);
         };
 
         // handleSessionHelp echoes whichever prefix was used.
@@ -246,7 +253,7 @@ public class GrimHistory implements BuildableCommand {
     /** Prints usage for {@code /grim history <target> session} without an ordinal. */
     private void handleSessionHelp(CommandContext<Sender> ctx, boolean viaPlayer) {
         Sender sender = ctx.sender();
-        String target = ctx.get("target");
+        String target = BrigadierArgumentUtil.quoteIfNeeded(ctx.get("target"));
         // Echo the exact prefix the operator used so the printed examples
         // dispatch on the same branch — a target that needed the 'player'
         // escape hatch (e.g. someone named 'repair') would route through
@@ -666,7 +673,7 @@ public class GrimHistory implements BuildableCommand {
         SuggestionProvider<Sender> onlineProvider = arguments.onlinePlayerSuggestions();
         return SuggestionProvider.blocking((ctx, in) -> {
             String partial = in.remainingInput();
-            String partialLower = partial == null ? "" : partial.toLowerCase(Locale.ROOT);
+            String partialLower = partial == null ? "" : BrigadierArgumentUtil.stripOpeningQuote(partial).toLowerCase(Locale.ROOT);
 
             List<Suggestion> onlineSuggestions;
             try {
@@ -678,17 +685,17 @@ public class GrimHistory implements BuildableCommand {
                 onlineSuggestions = List.of();
             }
 
-            if (partialLower.isEmpty()) return onlineSuggestions;
-
             Set<String> seen = new HashSet<>();
             List<Suggestion> out = new ArrayList<>();
             for (Suggestion s : onlineSuggestions) {
-                if (seen.add(s.suggestion().toLowerCase(Locale.ROOT))) {
-                    out.add(s);
+                String name = s.suggestion().toLowerCase(Locale.ROOT);
+                if (name.startsWith(partialLower) && seen.add(name)) {
+                    out.add(BrigadierArgumentUtil.quoteSuggestion(s));
                     if (out.size() >= MAX_PLAYER_SUGGESTIONS) return out;
                 }
             }
 
+            if (partialLower.isEmpty()) return out;
             DataStoreLifecycle dsl = GrimAPI.INSTANCE.getDataStoreLifecycle();
             if (dsl == null || !dsl.isLoaded() || dsl.dataStore() == null) return out;
             try {
@@ -699,7 +706,7 @@ public class GrimHistory implements BuildableCommand {
                 for (PlayerIdentity id : page.items()) {
                     if (id.currentName() == null) continue;
                     if (seen.add(id.currentName().toLowerCase(Locale.ROOT))) {
-                        out.add(Suggestion.suggestion(id.currentName()));
+                        out.add(Suggestion.suggestion(BrigadierArgumentUtil.quoteIfNeeded(id.currentName())));
                         if (out.size() >= MAX_PLAYER_SUGGESTIONS) return out;
                     }
                 }
