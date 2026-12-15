@@ -10,6 +10,9 @@ alerts:
     # Określa, czy i w jaki sposób alerty są udostępniane pomiędzy serwerami połączonymi z Twoim serwerem proxy.
     # Jeśli korzystasz z Velocity, musisz włączyć opcję „bungee-plugin-message-channel” w konfiguracji Velocity.
     proxy:
+        # Na wszystkich połączonych serwerach użyj tego samego losowego klucza (co najmniej 32 znaki).
+        # Pusta wartość wyłącza wymianę alertów. Nigdy nie udostępniaj klucza klientom.
+        secret: ""
         # Czy alerty powinny być wysyłane do innych serwerów podłączonych do Twojego serwera proxy?
         send: false
         # Czy alerty otrzymywane z innych serwerów powinny być przekazywane temu serwerowi?
