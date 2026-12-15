@@ -217,16 +217,9 @@ public class GrimHistory implements BuildableCommand {
         boolean verbose = context.flags().hasFlag("verbose");
         Predicate<ViolationEntry> filter = parseFilterFromContext(sender, context);
         if (filter == FILTER_ERROR) return;
-        runWithPrelude(sender, target, (uuid, displayName, lifecycle, history) -> {
-            Integer ordinal = resolveSessionOrdinal(sessionRaw, uuid, history);
-            if (ordinal == null) {
-                return List.of(message("grim-history-session-not-found",
-                        "%prefix% &cSession &f%ordinal%&c not found for &f%player%&c.",
-                        Map.of("player", displayName, "ordinal", sessionRaw)));
-            }
-            return renderDetail(sender, lifecycle, history, uuid, displayName,
-                    ordinal, detailed, verbose, /*pageArg*/ null, filter);
-        });
+        runWithPrelude(sender, target, (uuid, displayName, lifecycle, history) ->
+                renderDetail(sender, lifecycle, history, uuid, displayName,
+                        sessionRaw, detailed, verbose, null, filter));
     }
 
     private void handleDetailPageN(CommandContext<Sender> context) {
@@ -238,16 +231,9 @@ public class GrimHistory implements BuildableCommand {
         boolean verbose = context.flags().hasFlag("verbose");
         Predicate<ViolationEntry> filter = parseFilterFromContext(sender, context);
         if (filter == FILTER_ERROR) return;
-        runWithPrelude(sender, target, (uuid, displayName, lifecycle, history) -> {
-            Integer ordinal = resolveSessionOrdinal(sessionRaw, uuid, history);
-            if (ordinal == null) {
-                return List.of(message("grim-history-session-not-found",
-                        "%prefix% &cSession &f%ordinal%&c not found for &f%player%&c.",
-                        Map.of("player", displayName, "ordinal", sessionRaw)));
-            }
-            return renderDetail(sender, lifecycle, history, uuid, displayName,
-                    ordinal, detailed, verbose, Math.max(1, page), filter);
-        });
+        runWithPrelude(sender, target, (uuid, displayName, lifecycle, history) ->
+                renderDetail(sender, lifecycle, history, uuid, displayName,
+                        sessionRaw, detailed, verbose, Math.max(1, page), filter));
     }
 
     /** Prints usage for {@code /grim history <target> session} without an ordinal. */
@@ -352,23 +338,6 @@ public class GrimHistory implements BuildableCommand {
         }
     }
 
-    /** Resolves a positive integer, {@code latest}/{@code last}/{@code l}, or null. */
-    private static @Nullable Integer resolveSessionOrdinal(String raw, UUID uuid, HistoryService history)
-            throws Exception {
-        if (raw == null) return null;
-        String trimmed = raw.trim().toLowerCase(Locale.ROOT);
-        if (trimmed.equals(LATEST_ALIAS) || trimmed.equals("last") || trimmed.equals("l")) {
-            long total = history.countSessions(uuid).toCompletableFuture().get(5, TimeUnit.SECONDS);
-            return total >= 1 ? (int) Math.min(Integer.MAX_VALUE, total) : null;
-        }
-        try {
-            int n = Integer.parseInt(trimmed);
-            return n >= 1 ? n : null;
-        } catch (NumberFormatException e) {
-            return null;
-        }
-    }
-
     @FunctionalInterface
     private interface HistoryAction {
         List<Component> run(UUID uuid, String displayName, DataStoreLifecycle lifecycle, HistoryService history) throws Exception;
@@ -460,20 +429,17 @@ public class GrimHistory implements BuildableCommand {
     }
 
     private List<Component> renderDetail(Sender sender, DataStoreLifecycle lifecycle, HistoryService history,
-                                         UUID uuid, String displayName, int sessionOrdinal,
+                                         UUID uuid, String displayName, String sessionSelector,
                                          boolean detailed, boolean verbose, @Nullable Integer violationPage,
                                          @Nullable Predicate<ViolationEntry> filter) throws Exception {
-        SessionDetail detail = null;
-        if (history instanceof ac.grim.grimac.internal.storage.history.HistoryServiceImpl impl) {
-            detail = impl.getSessionDetailByOrdinal(uuid, sessionOrdinal)
-                    .toCompletableFuture().get(10, TimeUnit.SECONDS);
-        }
+        SessionDetail detail = HistoryPagination.sessionDetail(history, lifecycle.dataStore(), uuid, sessionSelector)
+                .toCompletableFuture().get(10, TimeUnit.SECONDS);
         if (detail == null) {
             return List.of(message("grim-history-session-not-found",
                     "%prefix% &cSession &f%ordinal%&c not found for &f%player%&c.",
                     Map.of(
                             "player", displayName,
-                            "ordinal", Integer.toString(sessionOrdinal))));
+                            "ordinal", sessionSelector)));
         }
         if (filter != null) detail = HistoryComponentRenderer.applyFilter(detail, filter);
         int pageSize = lifecycle.config().history().entriesPerPage();
@@ -773,13 +739,7 @@ public class GrimHistory implements BuildableCommand {
             String sessionRaw = ctx.getOrDefault("session", null);
             if (sessionRaw == null) return List.of();
             try {
-                Integer ordinal = resolveSessionOrdinal(sessionRaw, uuid, dsl.historyService());
-                if (ordinal == null) return List.of();
-                SessionDetail detail;
-                if (!(dsl.historyService() instanceof ac.grim.grimac.internal.storage.history.HistoryServiceImpl impl)) {
-                    return List.of();
-                }
-                detail = impl.getSessionDetailByOrdinal(uuid, ordinal)
+                SessionDetail detail = HistoryPagination.sessionDetail(dsl.historyService(), dsl.dataStore(), uuid, sessionRaw)
                         .toCompletableFuture().get(1, TimeUnit.SECONDS);
                 if (detail == null) return List.of();
                 int entriesPerPage = dsl.config().history().entriesPerPage();

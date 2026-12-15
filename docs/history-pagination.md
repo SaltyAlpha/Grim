@@ -17,8 +17,15 @@ Regression tests exercise the actual bundled HistoryServiceImpl with an
 in-memory query stub: first, middle, partial last and empty/out-of-range pages,
 global ordinals matching session IDs, and violation-count query volume.
 
-This is not a fix for all database timeouts reported in issues #2766 and #2808.
-It does not change `session latest`, database connection pools or lease handling.
+The `session latest` alias (also `last` and `l`) requests one row from the
+player/start-time index and pins the session ID before loading details. It counts
+sessions only once for the displayed number, rather than counting twice and using
+the difference to decide which record to show. The command and its detail-page
+suggestion each wait within one bounded time budget. Numbered sessions retain the
+existing ordinal lookup. Empty history returns without a count or detail query.
+
+These changes reduce datastore work implicated in reports #2766 and #2808; they
+do not change database connection pools or resolve arbitrary backend timeouts.
 No live multi-server database test has been performed. Concurrent history changes
-are not read under a transactional snapshot, so stable numbering during concurrent
-inserts/deletions remains outside this fix.
+are not read under a transactional snapshot: selecting the newest record uses its
+stable ID, but the display number can reflect changes made after that selection.
