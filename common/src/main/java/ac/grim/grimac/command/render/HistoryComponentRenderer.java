@@ -358,29 +358,24 @@ public final class HistoryComponentRenderer {
                                                      @NotNull Predicate<ViolationEntry> filter) {
         List<ViolationEntry> survivors = new ArrayList<>();
         for (ViolationEntry v : d.violations()) if (filter.test(v)) survivors.add(v);
-        // Re-aggregate buckets keyed (bucketStart) → (displayName → count).
-        // TreeMap orders buckets chronologically; LinkedHashMap on the inner
-        // preserves first-seen check order so %checks_list% doesn't reshuffle
-        // row-to-row. checkMeta caches the first ViolationEntry per
-        // displayName so we can reconstruct CheckCount(checkId, stableKey,
-        // displayName, description, count) without a separate lookup —
-        // every violation with the same displayName shares those fields.
-        TreeMap<Long, Map<String, int[]>> agg = new TreeMap<>();
-        Map<String, ViolationEntry> checkMeta = new LinkedHashMap<>();
+        // Match HistoryServiceImpl: distinct check IDs can share a display name.
+        // Keep buckets chronological and checks in first-seen order within each bucket.
+        TreeMap<Long, Map<Integer, Integer>> agg = new TreeMap<>();
+        Map<Integer, ViolationEntry> checkMeta = new LinkedHashMap<>();
         long bucketSize = Math.max(1, d.bucketSizeMs());
         for (ViolationEntry v : survivors) {
             long bucketStart = (v.offsetFromSessionStartMs() / bucketSize) * bucketSize;
             agg.computeIfAbsent(bucketStart, k -> new LinkedHashMap<>())
-                    .computeIfAbsent(v.displayName(), k -> new int[]{0})[0]++;
-            checkMeta.putIfAbsent(v.displayName(), v);
+                    .merge(v.checkId(), 1, Integer::sum);
+            checkMeta.putIfAbsent(v.checkId(), v);
         }
         List<CheckBucket> newBuckets = new ArrayList<>(agg.size());
-        for (Map.Entry<Long, Map<String, int[]>> e : agg.entrySet()) {
+        for (Map.Entry<Long, Map<Integer, Integer>> e : agg.entrySet()) {
             List<CheckCount> ccs = new ArrayList<>(e.getValue().size());
-            for (Map.Entry<String, int[]> ce : e.getValue().entrySet()) {
+            for (Map.Entry<Integer, Integer> ce : e.getValue().entrySet()) {
                 ViolationEntry meta = checkMeta.get(ce.getKey());
                 ccs.add(new CheckCount(meta.checkId(), meta.stableKey(),
-                        meta.displayName(), meta.description(), ce.getValue()[0]));
+                        meta.displayName(), meta.description(), ce.getValue()));
             }
             newBuckets.add(new CheckBucket(e.getKey(), ccs));
         }
