@@ -59,6 +59,10 @@ disable-pong-cancelling: false
 # Isso força o uso de um manipulador "NoOp" (Sem Operação), a menos que um personalizado seja fornecido via API.
 disable-default-resync-handler: false
 
+# Apenas Fabric: utiliza o Polymer para traduzir blocos personalizados durante a ressincronização.
+# Se a função de rede do Polymer estiver desativada, define false e recarrega o Grim.
+polymer-hook: true
+
 # Deve-se cancelar o pacote de movimento duplicado?
 # A Mojang arrumou esse erro na 1.21, sendo sua tentativa de concertar a dessincronização do balde. https://bugs.mojang.com/browse/MC-12363
 # Isso só se aplica à clientes da 1.17-1.20.5 em servidores da 1.8.

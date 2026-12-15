@@ -58,6 +58,10 @@ disable-pong-cancelling: false
 # Bu, API aracılığıyla özel bir tane sağlanmadıkça bir "NoOp" (İşlemsiz) işleyicisinin kullanılmasını zorlar.
 disable-default-resync-handler: false
 
+# Yalnızca Fabric: yeniden eşitlemede özel blokları dönüştürmek için Polymer kullanılır.
+# Polymer ağ işlevi devre dışıysa bu değeri false yapın ve Grim'i yeniden yükleyin.
+polymer-hook: true
+
 # Kopya hareket paketinin iptal edilip edilmemesi gerektiği
 # Mojang bu sorunu 1.21'de çözdü. Bu, "kova senkronizasyonu" sorununu düzeltme girişimiydi. https://bugs.mojang.com/browse/MC-12363
 # Bu ayar yalnızca 1.17-1.20.5 istemcileri için 1.8 sunucularında geçerlidir.

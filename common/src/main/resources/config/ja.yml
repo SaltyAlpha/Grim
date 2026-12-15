@@ -60,6 +60,10 @@ disable-pong-cancelling: false
 # これにより、API経由でカスタムハンドラーが提供されない限り、"NoOp"（何もしない）ハンドラーの使用が強制されます。
 disable-default-resync-handler: false
 
+# Fabric 専用：再同期時に Polymer を使ってカスタムブロックを変換します。
+# Polymer のネットワーク機能が無効な場合は false に設定し、Grim を再読み込みしてください。
+polymer-hook: true
+
 # 重複した移動パケットをキャンセルしますか？
 # 1.21でこの問題は修正されました。重複パケットの問題は、Mojangが「バケツの同期ズレ」を修正しようとしたことに起因するものでした。 https://bugs.mojang.com/browse/MC-12363
 # この設定は、V1.17-1.20.5クライアントが、V1.8サーバーに接続している際にのみ適用されます。

@@ -50,6 +50,10 @@ disable-pong-cancelling: false
 # virtuaalseid plokke. Eritöötluse saab lisada API kaudu.
 disable-default-resync-handler: false
 
+# Ainult Fabric: tõlgi kohandatud plokid taassünkroonimisel Polymeriga.
+# Kui Polymeri võrguühendus on keelatud, määra väärtuseks false ja laadi Grim uuesti.
+polymer-hook: true
+
 # Duplikaatpakettide töötlemine. Kehtib vanemate kliendi ja serveri kombinatsioonide puhul.
 cancel-duplicate-packet: true
 
