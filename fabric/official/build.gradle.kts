@@ -85,6 +85,11 @@ allprojects {
             includeModule("org.geysermc", "geyser-parent")
         }
 
+        // Minecraft ships this Mojang-specific LWJGL fork outside Maven Central.
+        exclusive("https://libraries.minecraft.net") {
+            includeVersionByRegex("org[.]lwjgl", "lwjgl-freetype", ".*-mojang-.*")
+        }
+
         mavenCentral()
     }
 
