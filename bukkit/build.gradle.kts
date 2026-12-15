@@ -50,7 +50,38 @@ repositories {
 }
 
 
+// PacketEvents' installable plugin supplies these Adventure modules. The Maven
+// Spigot artifact is thin, so read the matching libraries rather than its jar.
+val liteAdventureProvider by configurations.creating {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+}
+
+val liteAdventureProviderClasses by lazy {
+    liteAdventureProvider.files.flatMapTo(mutableSetOf<String>()) { file ->
+        JarFile(file).use { jar ->
+            jar.entries().asSequence()
+                .map { it.name }
+                .filter { name ->
+                    name.endsWith(".class") &&
+                        // PacketEvents relocates its serializer classes, including API interfaces.
+                        !name.startsWith("net/kyori/adventure/text/serializer/") &&
+                        (name.startsWith("net/kyori/adventure/") || name.startsWith("net/kyori/examination/"))
+                }
+                .toList()
+        }
+    }
+}
+
 dependencies {
+    if (!BuildConfig.shadePE) {
+        val catalog = project.extensions.getByType<VersionCatalogsExtension>().named("libs")
+        val adventureVersion = catalog.findVersion("adventure").get().requiredVersion
+        for (module in listOf("adventure-api", "adventure-key", "adventure-nbt")) {
+            add(liteAdventureProvider.name, "net.kyori:$module:$adventureVersion")
+        }
+    }
+
     compileOnly(libs.paper.api)
     compileOnly(libs.placeholderapi)
     compileOnly(libs.luckperms)
@@ -211,6 +242,15 @@ tasks {
 
     shadowJar {
         exclude("META-INF/services/javax.annotation.processing.Processor")
+
+        if (!BuildConfig.shadePE) {
+            // Keep one identity for Component, Key, NBT and their examination
+            // types. Grim still packages its own MiniMessage and serializers.
+            inputs.files(liteAdventureProvider)
+                .withPropertyName("liteAdventureProvider")
+                .withNormalizer(ClasspathNormalizer::class)
+            exclude { it.path in liteAdventureProviderClasses }
+        }
 
         manifest {
             attributes["paperweight-mappings-namespace"] = "mojang"
