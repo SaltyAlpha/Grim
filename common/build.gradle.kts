@@ -6,13 +6,22 @@ plugins {
 }
 
 repositories {
-    // We still call mavenLocal() conditionally at the top for non-exclusive deps (general fallback)
-    if (BuildConfig.mavenLocalOverride) mavenLocal()
+    val localOverride = if (BuildConfig.mavenLocalOverride) mavenLocal() else null
 
     // Grim API & PacketEvents
-    exclusive("https://repo.grim.ac/snapshots") {
-        includeGroup("ac.grim.grimac")
-        includeGroup("com.github.retrooper")
+    val grimPublicReleases = maven("https://maven.grim.ac/public/releases") {
+        mavenContent { releasesOnly() }
+    }
+    val grimPublicSnapshots = maven("https://maven.grim.ac/public/snapshots") {
+        mavenContent { snapshotsOnly() }
+    }
+    val grimLegacySnapshots = maven("https://repo.grim.ac/snapshots")
+    exclusiveContent {
+        forRepositories(*listOfNotNull(localOverride, grimPublicReleases, grimPublicSnapshots, grimLegacySnapshots).toTypedArray())
+        filter {
+            includeGroup("ac.grim.grimac")
+            includeGroup("com.github.retrooper")
+        }
     }
 
     // ViaVersion
@@ -60,7 +69,7 @@ dependencies {
     api(libs.adventure.text.minimessage)
     api(libs.jetbrains.annotations)
     api(libs.hikaricp)
-
+    runtimeOnly(libs.slf4j.jdk14)
     api(libs.grim.api)
     api(libs.grim.internal)
     compileOnly(libs.grim.internal.shims)
@@ -70,11 +79,22 @@ dependencies {
         isTransitive = false // messes with guava otherwise
     }
 
-    compileOnly(libs.floodgate.api)
+    // Floodgate is provided by the platform; only compile against its API jar.
+    compileOnly(libs.floodgate.api) {
+        isTransitive = false
+    }
     compileOnly(libs.viaversion)
     compileOnly(libs.viabackwards)
     compileOnly(libs.netty)
     compileOnly(libs.luckperms)
+
+    testImplementation("org.junit.jupiter:junit-jupiter:5.11.4")
+    testImplementation(libs.packetevents.api)
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+}
+
+tasks.test {
+    useJUnitPlatform()
 }
 
 publishing.publications.create<MavenPublication>("maven") {

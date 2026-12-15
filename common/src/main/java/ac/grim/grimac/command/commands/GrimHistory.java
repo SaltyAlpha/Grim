@@ -12,10 +12,10 @@ import ac.grim.grimac.api.storage.history.SessionSummary;
 import ac.grim.grimac.api.storage.history.ViolationEntry;
 import ac.grim.grimac.api.storage.identity.NameResolver;
 import ac.grim.grimac.api.storage.model.PlayerIdentity;
-import ac.grim.grimac.api.storage.query.Cursor;
 import ac.grim.grimac.api.storage.query.Page;
 import ac.grim.grimac.api.storage.query.Queries;
 import ac.grim.grimac.command.BuildableCommand;
+import ac.grim.grimac.command.HistoryPagination;
 import ac.grim.grimac.command.render.HistoryComponentRenderer;
 import ac.grim.grimac.internal.storage.checks.CheckRegistry;
 import ac.grim.grimac.manager.datastore.DataStoreLifecycle;
@@ -326,7 +326,7 @@ public class GrimHistory implements BuildableCommand {
     }
 
     private static @Nullable Pattern compileFlag(CommandContext<Sender> ctx, String flag) {
-        String raw = ctx.flags().<String>get(flag);
+        String raw = ctx.flags().get(flag);
         if (raw == null) return null;
         try {
             return Pattern.compile(raw, Pattern.CASE_INSENSITIVE);
@@ -422,15 +422,11 @@ public class GrimHistory implements BuildableCommand {
         int maxPages = Math.max(1, (int) ((totalSessions + entriesPerPage - 1) / Math.max(1, entriesPerPage)));
         if (page > maxPages) page = maxPages;
 
-        Cursor cursor = advanceToPage(history, uuid, entriesPerPage, page);
-        Page<SessionSummary> result = history
-                .listSessions(uuid, cursor, entriesPerPage)
-                .toCompletableFuture().get(10, TimeUnit.SECONDS);
+        Page<SessionSummary> result = HistoryPagination.listPage(history, uuid, entriesPerPage, page);
 
         // Filter active: keep only sessions with at least one matching
         // violation. Costs N+1 detail fetches per visible page — acceptable
-        // at the page-size limit. Unfiltered path keeps the original single
-        // listSessions query.
+        // at the page-size limit. Unfiltered pages do not load session details.
         if (filter != null) result = filterSessionsByDetail(history, uuid, result, filter);
 
         UUID ongoingSessionId = ongoingSessionIdFor(lifecycle, uuid);
@@ -558,7 +554,7 @@ public class GrimHistory implements BuildableCommand {
         List<CheckDefinition> definitions = new ArrayList<>();
         Set<String> seenStableKeys = new HashSet<>();
         for (GrimPlayer player : GrimAPI.INSTANCE.getPlayerDataManager().getEntries()) {
-            for (AbstractCheck check : player.checkManager.allChecks.values()) {
+            for (AbstractCheck check : player.getChecks()) {
                 String stableKey = check.getStableKey();
                 if (stableKey == null || stableKey.isBlank()) continue;
                 if (!seenStableKeys.add(stableKey)) continue;
@@ -653,18 +649,6 @@ public class GrimHistory implements BuildableCommand {
     private static void flatten(Component c, StringBuilder sb) {
         if (c instanceof TextComponent tc) sb.append(tc.content());
         for (Component child : c.children()) flatten(child, sb);
-    }
-
-    private Cursor advanceToPage(HistoryService history, UUID uuid, int pageSize, int page) throws Exception {
-        if (page <= 1) return null;
-        Cursor cursor = null;
-        for (int i = 1; i < page; i++) {
-            Page<SessionSummary> r = history.listSessions(uuid, cursor, pageSize)
-                    .toCompletableFuture().get(5, TimeUnit.SECONDS);
-            cursor = r.nextCursor();
-            if (cursor == null) break;
-        }
-        return cursor;
     }
 
     private static @Nullable UUID ongoingSessionIdFor(DataStoreLifecycle lifecycle, UUID player) {
@@ -779,7 +763,7 @@ public class GrimHistory implements BuildableCommand {
             if (uuid == null) return List.of();
             DataStoreLifecycle dsl = GrimAPI.INSTANCE.getDataStoreLifecycle();
             if (dsl == null || !dsl.isLoaded() || dsl.historyService() == null) return List.of();
-            String sessionRaw = ctx.<String>getOrDefault("session", null);
+            String sessionRaw = ctx.getOrDefault("session", null);
             if (sessionRaw == null) return List.of();
             try {
                 Integer ordinal = resolveSessionOrdinal(sessionRaw, uuid, dsl.historyService());
@@ -805,7 +789,7 @@ public class GrimHistory implements BuildableCommand {
     }
 
     private static @Nullable UUID resolveTargetUuid(CommandContext<Sender> ctx) {
-        String target = ctx.<String>getOrDefault("target", null);
+        String target = ctx.getOrDefault("target", null);
         if (target == null) return null;
         return resolveUuid(target, GrimAPI.INSTANCE.getDataStoreLifecycle(), null);
     }

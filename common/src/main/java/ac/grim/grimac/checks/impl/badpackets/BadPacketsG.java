@@ -1,17 +1,18 @@
 package ac.grim.grimac.checks.impl.badpackets;
 
-import ac.grim.grimac.api.storage.verbose.VerboseSchema;
+import ac.grim.grimac.api.storage.verbose.Verbose;
 import ac.grim.grimac.checks.Check;
 import ac.grim.grimac.checks.CheckData;
-import ac.grim.grimac.checks.type.PacketCheck;
+import ac.grim.grimac.checks.type.PreViaPacketReceiveListener;
 import ac.grim.grimac.player.GrimPlayer;
 import com.github.retrooper.packetevents.event.PacketReceiveEvent;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
+import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientEntityAction;
 
-@CheckData(name = "BadPacketsG", stableKey = "grim.badpackets.duplicate_sneak", verboseVersion = 1, description = "Sent duplicate sneaking status")
-public class BadPacketsG extends Check implements PacketCheck {
-    public static final VerboseSchema V = VerboseSchema.of("state:bool");
+@CheckData(name = "BadPacketsG", stableKey = "grim.badpackets.duplicate_sneak", description = "Sent duplicate sneaking status")
+public class BadPacketsG extends Check implements PreViaPacketReceiveListener {
+    private static final Verbose V = Verbose.of("state={bool}");
 
     private boolean lastSneaking, respawn;
 
@@ -20,7 +21,13 @@ public class BadPacketsG extends Check implements PacketCheck {
     }
 
     @Override
-    public void onPacketReceive(PacketReceiveEvent event) {
+    public boolean isApplicable() {
+        // input packet determines sneaking state in 1.21.2+
+        return player.getClientVersion().isOlderThan(ClientVersion.V_1_21_2);
+    }
+
+    @Override
+    public void onPreViaPacketReceive(PacketReceiveEvent event) {
         if (event.getPacketType() == PacketType.Play.Client.ENTITY_ACTION) {
             WrapperPlayClientEntityAction packet = new WrapperPlayClientEntityAction(event);
 
@@ -28,7 +35,7 @@ public class BadPacketsG extends Check implements PacketCheck {
                 // The player may send two START_SNEAKING packets if they respawned
                 if (lastSneaking && !respawn) {
                     boolean state = true;
-                    if (flagAndAlert(V.write(verbose()).bool(state)) && shouldModifyPackets()) {
+                    if (flag(V.write(verbose()).bool(state)) && shouldModifyPackets()) {
                         event.setCancelled(true);
                         player.onPacketCancel();
                     }
@@ -39,7 +46,7 @@ public class BadPacketsG extends Check implements PacketCheck {
             } else if (packet.getAction() == WrapperPlayClientEntityAction.Action.STOP_SNEAKING) {
                 if (!lastSneaking && !respawn) {
                     boolean state = false;
-                    if (flagAndAlert(V.write(verbose()).bool(state)) && shouldModifyPackets()) {
+                    if (flag(V.write(verbose()).bool(state)) && shouldModifyPackets()) {
                         event.setCancelled(true);
                         player.onPacketCancel();
                     }

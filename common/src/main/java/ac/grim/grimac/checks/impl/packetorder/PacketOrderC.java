@@ -1,10 +1,10 @@
 package ac.grim.grimac.checks.impl.packetorder;
 
-import ac.grim.grimac.api.storage.verbose.VerboseSchema;
+import ac.grim.grimac.api.storage.verbose.Verbose;
 import ac.grim.grimac.checks.Check;
 import ac.grim.grimac.checks.CheckData;
 import ac.grim.grimac.checks.impl.verbose.VerboseCodecs;
-import ac.grim.grimac.checks.type.PacketCheck;
+import ac.grim.grimac.checks.type.PreViaPacketReceiveListener;
 import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.utils.data.packetentity.PacketEntity;
 import com.github.retrooper.packetevents.event.PacketReceiveEvent;
@@ -15,24 +15,20 @@ import com.github.retrooper.packetevents.protocol.player.InteractionHand;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientInteractEntity;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerFlying;
 
-@CheckData(name = "PacketOrderC", stableKey = "grim.packetorder.interact_order", verboseVersion = 2)
-public class PacketOrderC extends Check implements PacketCheck {
-    public static final VerboseSchema V = VerboseSchema.of(2,
-            "kind:vi",
-            "requiredEntity:zz",
-            "entity:zz",
-            "requiredHand:enum",
-            "hand:enum",
-            "requiredSneaking:bool",
-            "sneaking:bool");
+@CheckData(name = "PacketOrderC", stableKey = "grim.packetorder.interact_order", description = "Sent INTERACT and INTERACT_AT entity packets in the wrong order")
+public class PacketOrderC extends Check implements PreViaPacketReceiveListener {
+    // Shape index == KIND_* constant value.
+    private static final Verbose V = Verbose
+            .of("Skipped Interact-At")
+            .or("Skipped Interact")
+            .or("Skipped Interact (Tick)")
+            .or("requiredEntity={sint}, entity={sint}, requiredHand={hand}, hand={hand}, requiredSneaking={bool}, sneaking={bool}");
 
     static final int KIND_SKIPPED_INTERACT_AT = 0;
-    static final int KIND_MISMATCH = 1;
-    static final int KIND_SKIPPED_INTERACT = 2;
-    static final int KIND_SKIPPED_INTERACT_TICK = 3;
+    static final int KIND_SKIPPED_INTERACT = 1;
+    static final int KIND_SKIPPED_INTERACT_TICK = 2;
+    static final int KIND_MISMATCH = 3;
 
-    private final boolean exempt = player.getClientVersion().isOlderThanOrEquals(ClientVersion.V_1_7_10) // 1.7 players do not send INTERACT_AT
-            || player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_26_1); // 26.1 players do not send INTERACT
     private boolean sentInteractAt = false;
     private int requiredEntity;
     private InteractionHand requiredHand;
@@ -42,21 +38,18 @@ public class PacketOrderC extends Check implements PacketCheck {
         super(player);
     }
 
-    static String literal(int kind) {
-        return switch (kind) {
-            case KIND_SKIPPED_INTERACT_AT -> "Skipped Interact-At";
-            case KIND_SKIPPED_INTERACT -> "Skipped Interact";
-            case KIND_SKIPPED_INTERACT_TICK -> "Skipped Interact (Tick)";
-            default -> "unknown";
-        };
+    @Override
+    public boolean isApplicable() {
+        return player.getClientVersion().isNewerThan(ClientVersion.V_1_7_10) // 1.7 players do not send INTERACT_AT
+                && player.getClientVersion().isOlderThan(ClientVersion.V_26_1); // 26.1 players do not send INTERACT
+    }
+
+    private Verbose.Writer writeKind(int kind) {
+        return V.write(verbose(), kind);
     }
 
     @Override
-    public void onPacketReceive(PacketReceiveEvent event) {
-        if (exempt) {
-            return;
-        }
-
+    public void onPreViaPacketReceive(PacketReceiveEvent event) {
         if (event.getPacketType() == PacketType.Play.Client.INTERACT_ENTITY) {
             final WrapperPlayClientInteractEntity packet = new WrapperPlayClientInteractEntity(event);
 
@@ -74,24 +67,16 @@ public class PacketOrderC extends Check implements PacketCheck {
                 // INTERACT_AT then INTERACT
                 case INTERACT:
                     if (!sentInteractAt) {
-                        if (flagAndAlert(V.write(verbose())
-                                .vi(KIND_SKIPPED_INTERACT_AT)
-                                .zz(0)
-                                .zz(0)
-                                .vi(0)
-                                .vi(0)
-                                .bool(false)
-                                .bool(false)) && shouldModifyPackets()) {
+                        if (flag(writeKind(KIND_SKIPPED_INTERACT_AT)) && shouldModifyPackets()) {
                             event.setCancelled(true);
                             player.onPacketCancel();
                         }
                     } else if (packet.getEntityId() != requiredEntity || packet.getHand() != requiredHand || sneaking != requiredSneaking) {
-                        if (flagAndAlert(V.write(verbose())
-                                .vi(KIND_MISMATCH)
-                                .zz(requiredEntity)
-                                .zz(packet.getEntityId())
-                                .vi(VerboseCodecs.enumOrdinal(requiredHand))
-                                .vi(VerboseCodecs.enumOrdinal(packet.getHand()))
+                        if (flag(V.write(verbose(), KIND_MISMATCH)
+                                .sint(requiredEntity)
+                                .sint(packet.getEntityId())
+                                .uint(VerboseCodecs.enumId(requiredHand))
+                                .uint(VerboseCodecs.enumId(packet.getHand()))
                                 .bool(requiredSneaking)
                                 .bool(sneaking)) && shouldModifyPackets()) {
                             event.setCancelled(true);
@@ -103,14 +88,7 @@ public class PacketOrderC extends Check implements PacketCheck {
                     break;
                 case INTERACT_AT:
                     if (sentInteractAt) {
-                        if (flagAndAlert(V.write(verbose())
-                                .vi(KIND_SKIPPED_INTERACT)
-                                .zz(0)
-                                .zz(0)
-                                .vi(0)
-                                .vi(0)
-                                .bool(false)
-                                .bool(false)) && shouldModifyPackets()) {
+                        if (flag(writeKind(KIND_SKIPPED_INTERACT)) && shouldModifyPackets()) {
                             event.setCancelled(true);
                             player.onPacketCancel();
                         }
@@ -127,14 +105,7 @@ public class PacketOrderC extends Check implements PacketCheck {
         if (WrapperPlayClientPlayerFlying.isFlying(event.getPacketType())) {
             if (sentInteractAt) {
                 sentInteractAt = false;
-                flagAndAlert(V.write(verbose())
-                        .vi(KIND_SKIPPED_INTERACT_TICK)
-                        .zz(0)
-                        .zz(0)
-                        .vi(0)
-                        .vi(0)
-                        .bool(false)
-                        .bool(false));
+                flag(writeKind(KIND_SKIPPED_INTERACT_TICK));
             }
         }
     }

@@ -5,22 +5,30 @@
 # or with full source code available to buyers at no additional cost.
 
 # Cấu hình chính của GrimAC
+# Bản dịch tiếng Việt: tumo07, Tran Cao Bao Phuc (CrazyMeowl) và Axionize WS2.
+# Nguồn: https://github.com/GrimAnticheat/Grim/pull/2926 (kế thừa bản dịch từ #2722).
 # Mã nguồn: https://github.com/MWHunter/Grim
 # Bản quyền 2025 DefineOutside và contributors, được cấp phép theo GPLv3.
 # Các binary đã chỉnh sửa hoặc plugin có sao chép code của Grim phải được để private,
 # hoặc phải công khai toàn bộ source code cho người mua mà không tính thêm phí.
 
 alerts:
-    # Ngoài việc broadcast alerts cho người chơi, có gửi vào console không?
+    # Ngoài việc gửi cảnh báo cho người chơi, có gửi chúng vào console không?
     print-to-console: true
 
-    # Thiết lập việc chia sẻ alerts giữa các server dùng chung proxy.
+    # Thiết lập việc chia sẻ cảnh báo giữa các server dùng chung proxy.
     # Bạn phải bật 'bungee-plugin-message-channel' trong cấu hình Velocity nếu đang dùng Velocity.
     proxy:
-        # Có gửi alerts sang các server khác trong proxy không?
+        # Dùng cùng một khóa bí mật ngẫu nhiên (ít nhất 32 ký tự) trên mọi máy chủ backend để xác thực cảnh báo.
+        # Nếu để trống, cảnh báo qua proxy sẽ bị tắt ngay cả khi đã bật send hoặc receive.
+        # Mọi backend phải hỗ trợ cảnh báo có chữ ký. Cảnh báo cũ không có chữ ký sẽ bị từ chối.
+        # Hãy đồng bộ đồng hồ của các backend. Không bao giờ chia sẻ khóa này với client.
+        secret: ""
+
+        # Có gửi cảnh báo sang các server khác trong proxy không?
         send: false
 
-        # Có hiển thị alerts nhận từ server khác tại server này không?
+        # Có hiển thị cảnh báo nhận từ server khác tại server này không?
         receive: false
 
 verbose:
@@ -30,7 +38,7 @@ verbose:
 check-for-updates: true
 
 client-brand:
-    # Không broadcast brand của client tới operator nếu khớp với các regex dưới đây
+    # Không gửi brand của client tới operator nếu khớp với các regex dưới đây
     ignored-clients:
         - "^vanilla$"
         - "^fabric$"
@@ -39,39 +47,39 @@ client-brand:
         - "^Feather Fabric$"
         - "^labymod$"
 
-    # Grim sẽ blacklist các phiên bản Forge có tích hợp Reach hack (Forge 1.18.2 -> 1.19.3).
-    # Tắt option này sẽ cho phép các client đó kết nối vào server.
+    # Grim sẽ chặn các phiên bản Forge có tích hợp Reach hack (Forge 1.18.2 -> 1.19.3).
+    # Tắt tùy chọn này sẽ cho phép các client đó kết nối vào server.
     # Hãy tắt nếu bạn hiểu rõ rủi ro.
     disconnect-blacklisted-forge-versions: true
 
 spectators:
-    # Ẩn toàn bộ spectator có permission grim.spectator
-    # bất kể họ có đang spectate thật hay không
+    # Ẩn toàn bộ spectator có permission grim.spectator,
+    # bất kể họ có thực sự đang spectate hay không
     hide-regardless: false
 
     # Chỉ ẩn spectator trong các world này
-    # Để trống để áp dụng cho tất cả world
+    # Để trống để áp dụng cho mọi world
     allowed-worlds:
         - ""
 
-# Thời gian tối đa trước khi kick người chơi vì timeout
+# Thời gian tối đa trước khi kick người chơi do timeout
 # Mặc định = 60 giây
 max-transaction-time: 60
 
-# Bật để Grim không cancel pong packet từ player.
+# Bật để Grim không hủy pong packet từ người chơi.
 # Có thể cải thiện khả năng tương thích với anticheat khác.
 # Có thể gây vấn đề với packet limiter.
 # Không nên bật nếu bạn không hiểu rõ chức năng này.
 disable-pong-cancelling: false
 
-# Có tắt block resynchronization handler mặc định không?
-# Mặc định Grim sẽ đọc block từ server world và gửi lại cho client để sửa desync.
-# Nếu bạn dùng plugin tạo fake block bằng packet (không tồn tại thật trong world),
-# hãy bật option này để Grim không ghi đè chúng bằng air/block thật.
-# Điều này sẽ ép sử dụng "NoOp" handler nếu không có custom handler qua API.
+# Có tắt handler đồng bộ block mặc định không?
+# Mặc định Grim sẽ đọc block từ world của server và gửi lại cho client để sửa desync.
+# Nếu bạn dùng plugin tạo block giả bằng packet (không tồn tại thật trong world),
+# hãy bật tùy chọn này để Grim không ghi đè chúng bằng air/block thật.
+# Khi đó Grim sẽ dùng handler "NoOp" nếu API không cung cấp handler tùy chỉnh.
 disable-default-resync-handler: false
 
-# Có cancel duplicate movement packet không?
+# Có hủy duplicate movement packet không?
 # Mojang đã sửa lỗi này trong 1.21.
 # Đây từng là cách Mojang xử lý "bucket desync": https://bugs.mojang.com/browse/MC-12363
 # Chỉ áp dụng cho client 1.17-1.20.5 trên server 1.8
@@ -81,20 +89,21 @@ cancel-duplicate-packet: true
 ignore-duplicate-packet-rotation: false
 
 Simulation:
-    # Nhân tổng advantage với bao nhiêu khi player legit
-    # Biểu đồ config mặc định:
+    # Hệ số nhân suy giảm (decay multiplier) điểm advantage tích lũy khi người chơi di chuyển bình thường (legit).
+    # Mỗi tick người chơi không gian lận, advantage sẽ được nhân với hệ số này để tiêu hao dần vi phạm cũ.
+    # Biểu đồ cấu hình mặc định (trục x = giây, trục y = 1/1000 block):
     # https://www.desmos.com/calculator/d4ufgxrxer
     setback-decay-multiplier: 0.999
 
     # Độ lệch bao nhiêu thì bị tính là vi phạm
     # Đơn vị tính bằng block
     #
-    # Grim có hỗ trợ Optifine bằng cách đổi bảng trig,
-    # nhưng giảm xuống 0.001 có thể detect FastMath
+    # Grim hỗ trợ OptiFine bằng cách đổi bảng lượng giác,
+    # nhưng giảm xuống 0.001 có thể phát hiện FastMath
     # nếu việc bù sai số không hoạt động...
     threshold: 0.001
 
-    # Vi phạm bao nhiêu trong 1 tick thì setback ngay lập tức
+    # Vi phạm bao nhiêu trong một tick thì setback ngay lập tức
     # -1 để tắt
     immediate-setback-threshold: 0.1
 
@@ -102,11 +111,11 @@ Simulation:
     # -1 để tắt
     max-advantage: 1
 
-    # Sau 50 giây với config mặc định,
-    # player sẽ giảm từ 4 block -> 1 block advantage
+    # Sau 50 giây với cấu hình mặc định,
+    # advantage của người chơi sẽ giảm từ 4 block xuống 1 block
     #
-    # Điều này giúp tránh việc tích quá nhiều violation
-    # khiến player không thể giảm hết violation.
+    # Điều này giúp tránh việc tích lũy quá nhiều vi phạm,
+    # khiến người chơi không thể xóa hết vi phạm cũ.
     #
     # Biểu đồ ceiling mặc định:
     # https://www.desmos.com/calculator/4lovswdarj
@@ -138,11 +147,11 @@ RotationPlace:
 
 # Check NoSlow dựa trên prediction
 #
-# Grim xử lý cả netcode lỗi tại đây...
-# rất khó false kể cả khi spam chuột phải và offhand.
+# Grim xử lý cả netcode bị lỗi tại đây...
+# rất khó tạo false positive kể cả khi spam chuột phải và nút tay phụ.
 #
 # Ổn định hơn nhiều anticheat khác,
-# nhưng hãy report nếu gặp false positive.
+# nhưng hãy báo cáo nếu gặp false positive.
 NoSlow:
     # Độ lệch bao nhiêu thì bị coi là cheat
     #
@@ -159,7 +168,7 @@ NoSlow:
     decay: 0.05
 
 Knockback:
-    # Nhân tổng advantage với bao nhiêu khi player legit
+    # Hệ số nhân suy giảm điểm advantage khi người chơi nhận knockback hợp lệ (legit)
     setback-decay-multiplier: 0.999
 
     # Độ lệch bao nhiêu so với velocity thì bị tính là vi phạm
@@ -184,8 +193,8 @@ Explosion:
 TimerA:
     setbackvl: 10
 
-    # Số milliseconds player có thể tích trữ để dùng sau
-    # khi bị tụt phía sau realtime
+    # Số mili-giây người chơi có thể tích trữ để dùng sau
+    # khi bị tụt lại phía sau thời gian thực (realtime)
     #
     # Có thể tạo bypass cho:
     # fast use / fast heal / fast bow của 1.8
@@ -194,13 +203,13 @@ TimerA:
     # 120ms là mức cân bằng tốt.
     drift: 120
 
-# Check này giới hạn việc abuse TimerA balance
-# bằng cách ngăn player bị tụt quá xa khỏi realtime
+# Check này giới hạn việc lạm dụng TimerA balance
+# bằng cách ngăn người chơi bị tụt quá xa so với thời gian thực (realtime)
 TimerLimit:
     # Ping mà check bắt đầu giới hạn timer balance
     # để tránh abuse.
     #
-    # Có thể gây setback cho player legit
+    # Có thể gây setback cho người chơi bình thường (legit)
     # nhưng chỉ khi vượt quá mức ping này.
     #
     # -1 để tắt
@@ -217,7 +226,7 @@ VehicleTimer:
     setbackvl: 10
 
 PacketOrderI:
-    # Bật nếu player bị flag bởi mod animation 1.7
+    # Bật nếu người chơi bị cảnh báo (flag) bởi mod animation 1.7
     exempt-placing-while-digging: false
 
 Reach:
@@ -245,7 +254,7 @@ Reach:
     # Điều này inject vào connection list của server
     # để gửi packet cuối cùng trước khi server flush.
     #
-    # Bật sẽ tăng bandwidth sử dụng cho mọi player.
+    # Bật sẽ tăng lượng băng thông sử dụng cho mọi người chơi.
     # Không ảnh hưởng đáng kể tới hiệu năng server.
     #
     # Bật sẽ detect được nhiều cheater hơn.
@@ -270,16 +279,16 @@ exploit:
     # sẽ tạo tốc độ cực cao.
     allow-sprint-jumping-when-using-elytra: true
 
-    # Mitigate việc build trên ghostblock
-    # bằng cách resync player khi xảy ra
+    # Giảm thiểu việc đặt block trên ghost block
+    # bằng cách đồng bộ lại (resync) người chơi khi xảy ra
     allow-building-on-ghostblocks: true
 
     # Khoảng cách kiểm tra ghostblock
     # Giá trị hợp lệ từ 2 -> 4
     distance-to-check-if-ghostblocks: 2
 
-# Bật log plugin inject vào netty khi player join
-# Dùng để debug vấn đề tương thích
+# Ghi log khi plugin can thiệp vào pipeline Netty lúc người chơi tham gia máy chủ
+# Dùng để gỡ lỗi (debug) các vấn đề tương thích
 debug-pipeline-on-join: false
 
 # Bật experimental checks
@@ -290,33 +299,33 @@ reset-item-usage-on-attack: true
 reset-item-usage-on-slot-change: true
 reset-item-usage-on-item-use: true
 
-# Grim đôi khi cancel packet không hợp lệ như timer.
-# Sau bao nhiêu packet bị cancel trong 1 giây thì kick player?
+# Grim đôi khi hủy các packet không hợp lệ như timer.
+# Sau bao nhiêu packet bị hủy trong 1 giây thì kick người chơi?
 #
-# Điều này cần thiết vì một số packet limiter
-# không tính packet bị Grim cancel.
+# Cần thiết vì một số bộ giới hạn packet (packet limiter)
+# không tính các packet bị Grim hủy.
 packet-spam-threshold: 100
 
-# Bật để in stacktrace khi player bị kick
+# In stacktrace ra console khi người chơi bị kick
 # bởi packet-spam-threshold
 debug-packet-cancel: false
 
-# Grim có thể enforce rằng player bị đưa khỏi trạng thái flying
-# sẽ không được có ping vượt quá X milliseconds.
+# Grim có thể bắt buộc người chơi khi thoát khỏi trạng thái bay (flying)
+# không được có mức ping vượt quá X mili-giây.
 #
-# Điều này do Grim hiện chưa check đầy đủ flying player.
+# Tùy chọn này cần thiết do Grim hiện chưa kiểm tra toàn diện người chơi đang bay.
 #
 # -1 để tắt
 max-ping-out-of-flying: 1000
 
-# Ping tối đa khi firework boost bị gỡ khỏi player.
+# Mức ping tối đa khi hiệu ứng tăng tốc pháo hoa kết thúc đối với người chơi.
 #
-# Điều này ngăn player ping cao
-# dùng 1 firework boost với elytra mãi mãi.
+# Giúp ngăn người chơi có ping cao
+# lợi dụng 1 pháo hoa để bay bằng elytra vô tận.
 max-ping-firework-boost: 1000
 
-# Grim luôn refresh permission cache khi player join
-# và khi Grim reload, bất kể có dùng LuckPerms hay không.
+# Grim luôn làm mới bộ nhớ đệm quyền hạn khi người chơi vào máy chủ
+# và khi Grim tải lại cấu hình, bất kể có dùng LuckPerms hay không.
 #
 # Hook event của LuckPerms cũng sẽ refresh permission ngay lập tức
 # trong các setup thông thường.

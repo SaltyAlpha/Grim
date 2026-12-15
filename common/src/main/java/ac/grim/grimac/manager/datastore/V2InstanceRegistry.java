@@ -7,13 +7,12 @@ import ac.grim.grimac.api.storage.backend.BackendContext;
 import ac.grim.grimac.api.storage.backend.BackendException;
 import ac.grim.grimac.api.storage.backend.KindAdapter;
 import ac.grim.grimac.api.storage.backend.StorageEventHandler;
-import ac.grim.grimac.api.storage.category.Categories;
 import ac.grim.grimac.api.storage.category.Capability;
+import ac.grim.grimac.api.storage.category.Categories;
 import ac.grim.grimac.api.storage.category.Category;
 import ac.grim.grimac.api.storage.check.CheckCatalogPersistence;
 import ac.grim.grimac.api.storage.check.CheckCatalogRepairResult;
 import ac.grim.grimac.api.storage.event.ServerStartupEvent;
-import ac.grim.grimac.api.storage.event.SessionEvent;
 import ac.grim.grimac.api.storage.kind.ops.EntityOps;
 import ac.grim.grimac.api.storage.model.ServerStartupRecord;
 import ac.grim.grimac.api.storage.model.SessionRecord;
@@ -26,12 +25,9 @@ import ac.grim.grimac.internal.storage.core.V2Routes;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -45,21 +41,17 @@ final class V2InstanceRegistry {
     static final Backend ROUTER_SENTINEL_BACKEND = new RouterSentinelBackend();
 
     private static final int PAGE_SIZE = 512;
-    private static final long MIN_STALE_THRESHOLD_MS = 120_000L;
 
     private final DataStore store;
     private final StorageEventHandler<ServerStartupEvent> directStartupWriter;
-    private final StorageEventHandler<SessionEvent> directSessionWriter;
     private final Logger logger;
 
-    private V2InstanceRegistry(
+    V2InstanceRegistry(
             @NotNull DataStore store,
-            @NotNull V2Routes.Route<?> startupsRoute,
-            @NotNull V2Routes.Route<?> sessionsRoute,
+            @NotNull StorageEventHandler<ServerStartupEvent> directStartupWriter,
             @NotNull Logger logger) {
         this.store = store;
-        this.directStartupWriter = directWriter(startupsRoute, STARTUPS);
-        this.directSessionWriter = directWriter(sessionsRoute, Categories.SESSION);
+        this.directStartupWriter = directStartupWriter;
         this.logger = logger;
     }
 
@@ -68,29 +60,25 @@ final class V2InstanceRegistry {
             @NotNull V2Routes routes,
             @NotNull Logger logger) {
         V2Routes.Route<?> startups = routes.routeFor(STARTUPS);
-        V2Routes.Route<?> sessions = routes.routeFor(Categories.SESSION);
-        if (startups == null || sessions == null) return null;
-        return new V2InstanceRegistry(store, startups, sessions, logger);
+        if (startups == null || !routes.contains(Categories.SESSION)) return null;
+        return new V2InstanceRegistry(store, directWriter(startups, STARTUPS), logger);
     }
 
     void publish(@NotNull ServerStartupEvent source) {
-        store.submit(STARTUPS, target -> copy(source, target));
+        writeStartup(source);
     }
 
-    StartupClaim claimStartup(
+    StartupClaim openStartup(
             @NotNull String serverName,
             @NotNull UUID instanceId,
             @NotNull UUID startupId,
+            @NotNull UUID fence,
             long startedEpochMs,
+            long dbNowEpochMs,
             @Nullable String hostname,
             @Nullable String grimVersion,
             @Nullable String serverVersionString,
-            @Nullable byte[] verboseManifest,
-            long heartbeatIntervalMs) {
-        long staleThresholdMs = staleThresholdMs(heartbeatIntervalMs);
-        long observeMs = observeMs(heartbeatIntervalMs);
-        long now = System.currentTimeMillis();
-
+            byte @Nullable [] verboseManifest) {
         ServerStartupRecord current = new ServerStartupRecord(
                 startupId,
                 instanceId,
@@ -99,27 +87,17 @@ final class V2InstanceRegistry {
                 serverVersionString,
                 hostname,
                 startedEpochMs,
-                now,
+                dbNowEpochMs,
                 ServerStartupRecord.OPEN,
                 null,
                 verboseManifest);
         writeStartup(current);
-
-        RecoveryResult sameInstance = recoverPreviousStartupsForInstance(
-                current, now, staleThresholdMs, observeMs);
-        if (sameInstance.duplicate() != null) {
-            markStartupClosed(current, System.currentTimeMillis(), "duplicate");
-            return sameInstance.duplicate();
-        }
-
-        long staleClosed = recoverStaleStartups(current.startupId(), now, staleThresholdMs);
-        long closed = sameInstance.sessionsClosed() + staleClosed;
         String message = "[grim-datastore] storage startup claimed: serverName='" + serverName
                 + "' instanceId=" + instanceId
                 + " startupId=" + startupId
-                + "; recovered " + closed + " previous open session(s).";
-        logger.warning(message);
-        return StartupClaim.enabled(startupId, instanceId, closed, message);
+                + " fence=" + fence + ".";
+        logger.info(message);
+        return StartupClaim.enabled(startupId, instanceId, message);
     }
 
     long closeCurrentStartup(@NotNull UUID startupId, long closedAtEpochMs) {
@@ -129,139 +107,42 @@ final class V2InstanceRegistry {
         return closed;
     }
 
-    private @NotNull RecoveryResult recoverPreviousStartupsForInstance(
-            @NotNull ServerStartupRecord current,
-            long now,
-            long staleThresholdMs,
-            long observeMs) {
-        long closed = 0L;
-        for (ServerStartupRecord row : openStartupsForInstance(current.instanceId())) {
-            if (current.startupId().equals(row.startupId())) continue;
-            ServerStartupRecord recoverable = row;
-            if (!isStale(row, now, staleThresholdMs)) {
-                logger.warning("[grim-datastore] persistent storage instanceId=" + current.instanceId()
-                        + " has a fresh heartbeat from startupId=" + row.startupId()
-                        + " ageMs=" + heartbeatAgeMs(now, row)
-                        + "; observing for " + observeMs
-                        + "ms before deciding whether this is a live copied-data-folder duplicate.");
-                sleepObserve(observeMs);
-                long afterNow = System.currentTimeMillis();
-                Optional<ServerStartupRecord> after = startupById(row.startupId());
-                if (after.isEmpty() || after.get().isClosed()) continue;
-                recoverable = after.get();
-                if (heartbeatAdvanced(row, recoverable) && !isStale(recoverable, afterNow, staleThresholdMs)) {
-                    long conflictAge = heartbeatAgeMs(afterNow, recoverable);
-                    String message = "[grim-datastore] STORAGE DISABLED: live duplicate storage instanceId="
-                            + current.instanceId()
-                            + " detected. Existing startupId=" + recoverable.startupId()
-                            + " serverName='" + recoverable.serverName() + "'"
-                            + " heartbeatAgeMs=" + conflictAge
-                            + "; this startupId=" + current.startupId()
-                            + ". The data folder appears to be shared or copied between live servers.";
-                    logger.warning(message);
-                    return new RecoveryResult(closed,
-                            StartupClaim.duplicate(current.startupId(), current.instanceId(),
-                                    recoverable.startupId(), conflictAge, message));
-                }
-            }
-            closed += recoverStartup(recoverable, "crashed");
-        }
-        return new RecoveryResult(closed, null);
-    }
-
-    private long recoverStaleStartups(
-            @NotNull UUID currentStartupId,
-            long now,
-            long staleThresholdMs) {
+    /** Repairs every open startup the liveness rejects. Repeats change no rows, so peers need no coordination. */
+    long recoverStaleStartups(@NotNull UUID currentStartupId, @NotNull LeaseStartupLiveness liveness) {
+        liveness.refresh();
         long closed = 0L;
         Cursor cursor = null;
-        boolean stop = false;
         do {
             Page<ServerStartupRecord> page = await(store.execute(new EntityOps.FindByIndexOp<>(
-                    STARTUPS,
-                    "by_open_heartbeat",
-                    ServerStartupRecord.OPEN,
-                    cursor,
-                    PAGE_SIZE)), "query stale server startups");
+                    STARTUPS, "by_open_heartbeat", ServerStartupRecord.OPEN, cursor, PAGE_SIZE)),
+                    "query open server startups");
             for (ServerStartupRecord row : page.items()) {
-                if (row.isClosed()) continue;
-                if (!isStale(row, now, staleThresholdMs)) {
-                    stop = true;
-                    break;
-                }
-                if (currentStartupId.equals(row.startupId())) continue;
-                closed += recoverStartup(row, "stale");
+                if (currentStartupId.equals(row.startupId()) || liveness.isAlive(row)) continue;
+                closed += recoverStartup(row, liveness.lastSeenEpochMs(row));
             }
-            cursor = stop ? null : page.nextCursor();
+            cursor = page.nextCursor();
         } while (cursor != null);
         return closed;
     }
 
-    private long recoverStartup(@NotNull ServerStartupRecord startup, @NotNull String reason) {
-        long closed = closeOpenSessions(startup.startupId(), SessionRecord.OPEN);
-        long closeAt = Math.max(startup.startedEpochMs(), startup.lastHeartbeatEpochMs());
-        markStartupClosed(startup, closeAt, reason);
+    private long recoverStartup(@NotNull ServerStartupRecord startup, long lastSeenEpochMs) {
+        long closed = closeOpenSessions(startup.startupId(), null);
+        markStartupClosed(startup, lastSeenEpochMs, "stale");
         if (closed > 0) {
             logger.warning("[grim-datastore] recovered startupId=" + startup.startupId()
-                    + " serverName='" + startup.serverName() + "' reason=" + reason
-                    + " and closed " + closed + " open session(s).");
+                    + " serverName='" + startup.serverName() + "' and closed " + closed + " open session(s).");
         }
         return closed;
     }
 
-    private long closeOpenSessions(@NotNull UUID startupId, long closedAtEpochMs) {
-        long closed = 0L;
-        Cursor cursor = null;
-        boolean reachedClosedRows;
-        do {
-            reachedClosedRows = false;
-            Page<SessionRecord> page = await(store.execute(new EntityOps.FindByIndexOp<>(
-                    Categories.SESSION,
-                    "by_startup_open",
-                    startupId,
-                    cursor,
-                    PAGE_SIZE)), "query open sessions for startup " + startupId);
-            for (SessionRecord session : page.items()) {
-                if (!startupId.equals(session.startupId())) continue;
-                if (session.isClosed()) {
-                    reachedClosedRows = true;
-                    continue;
-                }
-                long closeAt = closedAtEpochMs == SessionRecord.OPEN
-                        ? session.lastActivityEpochMs()
-                        : closedAtEpochMs;
-                closeSession(session, closeAt);
-                closed++;
-            }
-            cursor = reachedClosedRows ? null : page.nextCursor();
-        } while (cursor != null);
-        return closed;
+    /** One conditional update over the startup's open sessions. A null close time copies each row's last_activity. */
+    private long closeOpenSessions(@NotNull UUID startupId, @Nullable Long closedAtEpochMs) {
+        return await(store.execute(new EntityOps.SetIfSentinelOp(Categories.SESSION, "by_startup_open", startupId,
+                "closed_at", SessionRecord.OPEN, closedAtEpochMs, closedAtEpochMs == null ? "last_activity" : null)),
+                "close open sessions for startup " + startupId);
     }
 
-    private void closeSession(@NotNull SessionRecord source, long closedAtEpochMs) {
-        SessionEvent event = new SessionEvent()
-                .sessionId(source.sessionId())
-                .playerUuid(source.playerUuid())
-                .startedEpochMs(source.startedEpochMs())
-                .lastActivityEpochMs(source.lastActivityEpochMs())
-                .closedAtEpochMs(closedAtEpochMs)
-                .clientBrand(source.clientBrand())
-                .clientVersion(source.clientVersion())
-                .startupId(source.startupId());
-        try {
-            directSessionWriter.onEvent(event, 0L, true);
-        } catch (Exception e) {
-            throw new RuntimeException("failed to close session " + source.sessionId(), e);
-        }
-    }
-
-    private void markStartupClosed(
-            @NotNull ServerStartupRecord source,
-            long closedAtEpochMs,
-            @NotNull String reason) {
-        long closeAt = closedAtEpochMs == ServerStartupRecord.OPEN
-                ? Math.max(source.startedEpochMs(), source.lastHeartbeatEpochMs())
-                : closedAtEpochMs;
+    private void markStartupClosed(@NotNull ServerStartupRecord source, long closedAtEpochMs, @NotNull String reason) {
         ServerStartupRecord closed = new ServerStartupRecord(
                 source.startupId(),
                 source.instanceId(),
@@ -270,8 +151,8 @@ final class V2InstanceRegistry {
                 source.serverVersionString(),
                 source.hostname(),
                 source.startedEpochMs(),
-                Math.max(source.lastHeartbeatEpochMs(), closeAt),
-                closeAt,
+                Math.max(source.lastHeartbeatEpochMs(), closedAtEpochMs),
+                closedAtEpochMs,
                 reason,
                 source.verboseManifest());
         writeStartup(closed);
@@ -290,87 +171,20 @@ final class V2InstanceRegistry {
                 .verboseManifest(source.verboseManifest())
                 .closedAtEpochMs(source.closedAtEpochMs())
                 .closeReason(source.closeReason());
+        writeStartup(event);
+    }
+
+    private void writeStartup(@NotNull ServerStartupEvent source) {
         try {
-            directStartupWriter.onEvent(event, 0L, true);
+            directStartupWriter.onEvent(source, 0L, true);
         } catch (Exception e) {
             throw new RuntimeException("server startup write failed for " + source.startupId(), e);
         }
     }
 
     private @NotNull Optional<ServerStartupRecord> startupById(@NotNull UUID startupId) {
-        return await(store.execute(new EntityOps.GetByIdOp<UUID, ServerStartupRecord>(
+        return await(store.execute(new EntityOps.GetByIdOp<>(
                 STARTUPS, startupId)), "query server startup " + startupId);
-    }
-
-    private @NotNull List<ServerStartupRecord> openStartupsForInstance(@NotNull UUID instanceId) {
-        List<ServerStartupRecord> out = new ArrayList<>();
-        Cursor cursor = null;
-        boolean reachedClosedRows;
-        do {
-            reachedClosedRows = false;
-            Page<ServerStartupRecord> page = await(store.execute(new EntityOps.FindByIndexOp<>(
-                    STARTUPS,
-                    "by_instance_open",
-                    instanceId,
-                    cursor,
-                    PAGE_SIZE)), "query server startups for instance " + instanceId);
-            for (ServerStartupRecord row : page.items()) {
-                if (!instanceId.equals(row.instanceId())) continue;
-                if (row.isClosed()) {
-                    reachedClosedRows = true;
-                    continue;
-                }
-                out.add(row);
-            }
-            cursor = reachedClosedRows ? null : page.nextCursor();
-        } while (cursor != null);
-        return out;
-    }
-
-    private static boolean heartbeatAdvanced(
-            @NotNull ServerStartupRecord before,
-            @NotNull ServerStartupRecord after) {
-        return Objects.equals(before.startupId(), after.startupId())
-                && after.lastHeartbeatEpochMs() > before.lastHeartbeatEpochMs();
-    }
-
-    private static boolean isStale(@NotNull ServerStartupRecord row, long now, long staleThresholdMs) {
-        return heartbeatAgeMs(now, row) > staleThresholdMs;
-    }
-
-    private static long heartbeatAgeMs(long now, @NotNull ServerStartupRecord row) {
-        return Math.max(0L, now - row.lastHeartbeatEpochMs());
-    }
-
-    private static long staleThresholdMs(long heartbeatIntervalMs) {
-        return Math.max(MIN_STALE_THRESHOLD_MS, Math.max(1L, heartbeatIntervalMs) * 4L);
-    }
-
-    private static long observeMs(long heartbeatIntervalMs) {
-        return Math.max(1L, Math.max(1L, heartbeatIntervalMs) * 2L);
-    }
-
-    private void sleepObserve(long observeMs) {
-        try {
-            Thread.sleep(observeMs);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            logger.warning("[grim-datastore] interrupted while observing storage heartbeat; treating holder as frozen");
-        }
-    }
-
-    private static void copy(@NotNull ServerStartupEvent source, @NotNull ServerStartupEvent target) {
-        target.startupId(source.startupId())
-                .instanceId(source.instanceId())
-                .serverName(source.serverName())
-                .startedEpochMs(source.startedEpochMs())
-                .lastHeartbeatEpochMs(source.lastHeartbeatEpochMs())
-                .hostname(source.hostname())
-                .grimVersion(source.grimVersion())
-                .serverVersionString(source.serverVersionString())
-                .verboseManifest(source.verboseManifest())
-                .closedAtEpochMs(source.closedAtEpochMs())
-                .closeReason(source.closeReason());
     }
 
     @SuppressWarnings({"rawtypes", "unchecked"})
@@ -402,16 +216,13 @@ final class V2InstanceRegistry {
             @NotNull UUID instanceId,
             @Nullable UUID conflictingStartupId,
             long heartbeatAgeMs,
-            long sessionsClosed,
             @NotNull String warningMessage) {
 
         static @NotNull StartupClaim enabled(
                 @NotNull UUID startupId,
                 @NotNull UUID instanceId,
-                long sessionsClosed,
                 @NotNull String message) {
-            return new StartupClaim(true, false, startupId, instanceId, null,
-                    -1L, sessionsClosed, message);
+            return new StartupClaim(true, false, startupId, instanceId, null, -1L, message);
         }
 
         static @NotNull StartupClaim duplicate(
@@ -421,11 +232,9 @@ final class V2InstanceRegistry {
                 long heartbeatAgeMs,
                 @NotNull String message) {
             return new StartupClaim(false, true, startupId, instanceId, conflictingStartupId,
-                    heartbeatAgeMs, 0L, message);
+                    heartbeatAgeMs, message);
         }
     }
-
-    private record RecoveryResult(long sessionsClosed, @Nullable StartupClaim duplicate) {}
 
     @SuppressWarnings("deprecation")
     private static final class RouterSentinelBackend implements Backend {

@@ -1,18 +1,18 @@
 package ac.grim.grimac.checks.impl.timer;
 
-import ac.grim.grimac.api.storage.verbose.VerboseSchema;
+import ac.grim.grimac.api.storage.verbose.Verbose;
 import ac.grim.grimac.checks.Check;
 import ac.grim.grimac.checks.CheckData;
-import ac.grim.grimac.checks.type.PacketCheck;
+import ac.grim.grimac.checks.type.PrePredictionPacketReceiveListener;
 import ac.grim.grimac.player.GrimPlayer;
 import com.github.retrooper.packetevents.event.PacketReceiveEvent;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 
 import static com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerFlying.isFlying;
 
-@CheckData(name = "TickTimer", stableKey = "grim.timer.tick", setback = 1, verboseVersion = 1)
-public class TickTimer extends Check implements PacketCheck {
-    public static final VerboseSchema V = VerboseSchema.of("end:bool", "packets:vi");
+@CheckData(name = "TickTimer", stableKey = "grim.timer.tick", description = "Did not send client tick end packet", setback = 1)
+public class TickTimer extends Check implements PrePredictionPacketReceiveListener {
+    private static final Verbose V = Verbose.of("type=[end|flying], packets={uint}");
 
     private boolean receivedTickEnd = true;
     private int flyingPackets = 0;
@@ -22,17 +22,21 @@ public class TickTimer extends Check implements PacketCheck {
     }
 
     @Override
-    public void onPacketReceive(PacketReceiveEvent event) {
-        if (!player.supportsEndTick()) return;
+    public boolean isApplicable() {
+        return player.supportsEndTick();
+    }
+
+    @Override
+    public void onPrePredictionPacketReceive(PacketReceiveEvent event) {
         if (isFlying(event.getPacketType()) && !player.packetStateData.lastPacketWasTeleport) {
-            if (!receivedTickEnd && flagAndAlertWithSetback(V.write(verbose()).bool(false).vi(flyingPackets))) {
+            if (!receivedTickEnd && flagWithSetback(V.write(verbose()).bool(false).uint(flyingPackets))) {
                 handleViolation();
             }
             receivedTickEnd = false;
             flyingPackets++;
         } else if (event.getPacketType() == PacketType.Play.Client.CLIENT_TICK_END) {
             receivedTickEnd = true;
-            if (flyingPackets > 1 && flagAndAlertWithSetback(V.write(verbose()).bool(true).vi(flyingPackets))) {
+            if (flyingPackets > 1 && flagWithSetback(V.write(verbose()).bool(true).uint(flyingPackets))) {
                 handleViolation();
             }
             flyingPackets = 0;
