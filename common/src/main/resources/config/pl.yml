@@ -4,6 +4,10 @@
 # Zmodyfikowane pliki binarne, albo pluginy z skopiowanym kodem grim, muszą być prywatne,
 # lub z pełnym kodem źródłowym dostępnym dla kupujących bez dodatkowych kosztów.
 
+# Language for new files and missing messages. "auto" uses the JVM language.
+# Use "en", "de", or another supported language code. Existing text keeps precedence.
+language: "auto"
+
 alerts:
     # Czy oprócz wysyłania alertów do graczy, powinny być one również wysyłane na konsolę?
     print-to-console: true

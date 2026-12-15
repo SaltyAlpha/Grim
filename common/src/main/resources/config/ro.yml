@@ -4,6 +4,10 @@
 # Binarele modificate sau pluginurile cu cod Grim copiat trebuie să fie private,
 # sau cu întregul cod sursă disponibil cumpărătorilor fără costuri suplimentare.
 
+# Language for new files and missing messages. "auto" uses the JVM language.
+# Use "en", "de", or another supported language code. Existing text keeps precedence.
+language: "auto"
+
 alerts:
     # Pe lângă transmiterea alertelor către jucători, ar trebui să fie trimise și în consolă?
     print-to-console: true

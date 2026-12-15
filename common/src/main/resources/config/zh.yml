@@ -4,6 +4,10 @@
 # 修改过的二进制文件，或带有复制的Grim代码的插件，必须是私有仓库，不得公开售卖此插件。
 # 中文翻译提供 Regotly / nuym / Dg32z_ / tjshtqwq , 如有错误请提交 Issues 并@我们
 
+# Language for new files and missing messages. "auto" uses the JVM language.
+# Use "en", "de", or another supported language code. Existing text keeps precedence.
+language: "auto"
+
 alerts:
     # 除了向有权限的玩家发送作弊vl外，是否还在控制台中打印作弊vl消息？
     print-to-console: true

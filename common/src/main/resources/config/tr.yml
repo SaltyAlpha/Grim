@@ -4,6 +4,10 @@
 # Değiştirilmiş ikili dosyalar veya kopyalanmış grim kodlu eklentiler özel olmalıdır,
 # veya ek ücret ödemeden alıcılara sunulan tam kaynak kodu ile.
 
+# Language for new files and missing messages. "auto" uses the JVM language.
+# Use "en", "de", or another supported language code. Existing text keeps precedence.
+language: "auto"
+
 alerts:
     # Oyunculara uyarı yayınlamanın yanı sıra, uyarılar konsola da gönderilmeli mi?
     print-to-console: true

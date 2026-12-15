@@ -8,6 +8,7 @@ import ac.grim.grimac.manager.config.update.GrimConfigSpecs;
 import ac.grim.grimac.utils.anticheat.LogUtil;
 import github.scarsz.configuralize.DynamicConfig;
 import github.scarsz.configuralize.Language;
+import github.scarsz.configuralize.ParseException;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.File;
@@ -15,11 +16,14 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.function.Supplier;
 import java.util.logging.Logger;
 
 public class ConfigManagerFileImpl implements ConfigManager, BasicReloadable {
+
+    private static final Logger CONFIG_LOGGER = Logger.getLogger("grim-config");
 
     private final Supplier<File> dataFolder;
     private volatile DynamicConfig config = new DynamicConfig();
@@ -41,8 +45,7 @@ public class ConfigManagerFileImpl implements ConfigManager, BasicReloadable {
     static final List<String> BACKEND_IDS = List.of("sqlite", "mysql", "postgres", "mongo", "redis");
 
     private void runConfigUpdates(Language language) {
-        Logger logger = Logger.getLogger("grim-config");
-        ConfigUpdater updater = new ConfigUpdater(GrimAPI.class, logger);
+        ConfigUpdater updater = new ConfigUpdater(GrimAPI.class, CONFIG_LOGGER);
         // Use the multi-file API so cross-file migrations (e.g. config.yml
         // v9 → v10 lifting history.database.* into database.yml + the
         // matching databases/<id>.yml) can target sibling files via
@@ -59,7 +62,7 @@ public class ConfigManagerFileImpl implements ConfigManager, BasicReloadable {
         // Pass the same language Configuralize resolved (after its own
         // all-or-nothing availability check above) so a zh operator gets
         // ZH-comment bundled defaults stamped on disk to match.
-        String langCode = language.getCode().toLowerCase();
+        String langCode = language.getCode().toLowerCase(Locale.ROOT);
         try {
             updater.updateAll(batch, langCode);
         } catch (Exception e) {
@@ -72,8 +75,9 @@ public class ConfigManagerFileImpl implements ConfigManager, BasicReloadable {
         dataFolder.get().mkdirs();
         // Configuralize mutates sources one at a time. Stage them off to the
         // side so an error in a later file cannot publish a partial reload.
-        DynamicConfig candidate = new DynamicConfig(config.getLanguage());
-        candidate.addSource(GrimAPI.class, "config", getConfigFile("config.yml"));
+        DynamicConfig candidate = new DynamicConfig();
+        File mainFile = getConfigFile("config.yml");
+        candidate.addSource(GrimAPI.class, "config", mainFile);
         candidate.addSource(GrimAPI.class, "messages", getConfigFile("messages.yml"));
         candidate.addSource(GrimAPI.class, "discord", getConfigFile("discord.yml"));
         candidate.addSource(GrimAPI.class, "punishments", getConfigFile("punishments.yml"));
@@ -86,19 +90,10 @@ public class ConfigManagerFileImpl implements ConfigManager, BasicReloadable {
             candidate.addSource(GrimAPI.class, "databases/" + id, getConfigFile("databases/" + id + ".yml"));
         }
 
-        String languageCode = System.getProperty("user.language").toUpperCase();
-
         try {
-            candidate.setLanguage(Language.valueOf(languageCode));
-        } catch (IllegalArgumentException ignored) { // not a valid language code
-        }
-
-        // Logic for system language
-        if (!candidate.isLanguageAvailable(candidate.getLanguage())) {
-            String lang = languageCode.toUpperCase();
-            LogUtil.info("Unknown user language " + lang + ".");
-            LogUtil.info("If you fluently speak " + lang + " as well as English, see the GitHub repo to translate it!");
-            candidate.setLanguage(Language.EN);
+            candidate.setLanguage(selectLanguage(candidate, mainFile));
+        } catch (IOException | ParseException | RuntimeException e) {
+            throw new RuntimeException("Failed to load config", e);
         }
 
         try {
@@ -126,6 +121,44 @@ public class ConfigManagerFileImpl implements ConfigManager, BasicReloadable {
 
         config = candidate;
         loaded = true;
+    }
+
+    private static Language selectLanguage(DynamicConfig candidate, File mainFile) throws IOException, ParseException {
+        // Read with the same parser as the eventual reload, without loading
+        // defaults or replacing an existing operator file.
+        Object setting = Files.notExists(mainFile.toPath()) ? null
+                : candidate.getProvider("config").loadValues().as(Map.class).get("language");
+        if (setting instanceof String value) {
+            String code = value.strip();
+            if (!code.isEmpty() && !code.equalsIgnoreCase("auto")) {
+                Language explicit = languageCode(code);
+                if (explicit != null && candidate.isLanguageAvailable(explicit)) return explicit;
+                if (explicit == null) {
+                    CONFIG_LOGGER.warning("Unknown language code in config.yml; using the JVM language.");
+                } else {
+                    CONFIG_LOGGER.warning("No complete Grim language bundle for " + explicit.getCode() + "; using the JVM language.");
+                }
+            }
+        } else if (setting != null) {
+            // Do not carry a structured value into the scalar language key during migration.
+            throw new IllegalArgumentException("The language setting in config.yml must be a text language code or auto.");
+        }
+
+        Language system = languageCode(System.getProperty("user.language"));
+        if (system != null && candidate.isLanguageAvailable(system)) return system;
+        if (system != null) {
+            CONFIG_LOGGER.info("No complete Grim language bundle for JVM language " + system.getCode() + "; using English.");
+        }
+        return Language.EN;
+    }
+
+    private static @Nullable Language languageCode(@Nullable String code) {
+        if (code == null) return null;
+        try {
+            return Language.valueOf(code.strip().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException ignored) {
+            return null;
+        }
     }
 
     private void upgrade() {
