@@ -26,6 +26,7 @@ existing ordinal lookup. Empty history returns without a count or detail query.
 
 These changes reduce datastore work implicated in reports #2766 and #2808; they
 do not change database connection pools or resolve arbitrary backend timeouts.
-No live multi-server database test has been performed. Concurrent history changes
-are not read under a transactional snapshot: selecting the newest record uses its
-stable ID, but the display number can reflect changes made after that selection.
+Concurrent history changes are not read under a transactional snapshot: selecting
+the newest record uses its stable ID, but the display number can reflect changes
+made after that selection. See [shared-history troubleshooting](shared-history-troubleshooting.md)
+for the tested two-server configuration and what to collect when a timeout persists.
