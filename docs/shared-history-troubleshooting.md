@@ -63,6 +63,21 @@ See the [Grim database overview][database] for supported backend modes, drivers
 and failure handling, and [history performance notes][performance] for backend
 tradeoffs.
 
+## Missing violation indexes on MySQL 8
+
+Fork builds that bundle `grim-internal` 1.6.0.12 can store violations in
+`grim_violations` even when the adapter fails to create its secondary
+indexes. [MySQL 8 rejects the index syntax][mysql-index] used by that
+adapter. A healthy startup does not confirm the indexes exist. Missing
+indexes can slow violation history reads; they do not mean history rows
+were deleted.
+
+Use existing index metadata or an isolated staging copy to check whether
+`session_id`, `player_uuid`, `check_id`, and `occurred_at` appear as
+leading index columns. An equivalent index can have a different name.
+See [fork issue #2947][mysql-fork-issue] for status. This check does not
+require changing schema or permissions.
+
 ## History retention
 
 The `database.retention` entries in `database.yml` describe per-category
@@ -83,3 +98,5 @@ maintenance job can still clean up records independently of Grim.
 [performance]: https://github.com/GrimAnticheat/Grim/wiki/Database-History#performance-notes
 [2766]: https://github.com/SaltyAlpha/Grim/issues/2766
 [2808]: https://github.com/SaltyAlpha/Grim/issues/2808
+[mysql-index]: https://dev.mysql.com/doc/refman/8.0/en/create-index.html
+[mysql-fork-issue]: https://github.com/SaltyAlpha/Grim/issues/2947
