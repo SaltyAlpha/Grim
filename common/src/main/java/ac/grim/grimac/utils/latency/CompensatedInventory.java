@@ -7,6 +7,7 @@ import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.utils.anticheat.update.BlockPlace;
 import ac.grim.grimac.utils.inventory.EquipmentType;
 import ac.grim.grimac.utils.inventory.Inventory;
+import ac.grim.grimac.utils.inventory.PlayerInventorySlots;
 import ac.grim.grimac.utils.inventory.inventory.AbstractContainerMenu;
 import ac.grim.grimac.utils.inventory.inventory.MenuType;
 import ac.grim.grimac.utils.inventory.inventory.NotImplementedMenu;
@@ -417,18 +418,18 @@ public class CompensatedInventory extends GrimProcessor implements PacketReceive
             });
         }
 
-        // This packet replaces SET_SLOT for player inventory for 1.21.2+
+        // 1.21.2+ uses a direct player inventory index, not a window/menu slot.
         if (event.getPacketType() == PacketType.Play.Server.SET_PLAYER_INVENTORY) {
             WrapperPlayServerSetPlayerInventory slot = new WrapperPlayServerSetPlayerInventory(event);
-            final int slotID = slot.getSlot();
-            if (slotID < 0 || slotID >= inventory.getSlots().size()) return;
+            final int storageSlot = PlayerInventorySlots.toStorageSlot(slot.getSlot());
+            if (storageSlot == -1) return;
             final ItemStack item = slot.getStack();
 
-            inventory.getInventoryStorage().handleServerCorrectSlot(slotID);
+            inventory.getInventoryStorage().handleServerCorrectSlot(storageSlot);
 
             player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), () -> {
                 if (!isPacketInventoryActive) return;
-                inventory.getSlot(slotID).set(item);
+                inventory.getInventoryStorage().setItem(storageSlot, item);
             });
         }
 
