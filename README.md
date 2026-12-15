@@ -50,6 +50,10 @@ are from GrimAnticheat, not this repository.
 - For help updating Java on older servers, see [Updating to Java 17](https://github.com/GrimAnticheat/Grim/wiki/Updating-to-Java-17).
 - A Spigot, Paper, Folia, or Fabric server environment. *For more details, see [Supported-environments](https://github.com/GrimAnticheat/Grim/wiki/Supported-environments).*
 
+If Fabric Loader reports that Emotecraft is incompatible with `grimac`, that Emotecraft build declares a hard conflict
+([#2633](https://github.com/SaltyAlpha/Grim/issues/2633)). The loader stops before either mod starts. Keep only one of the two mods
+in that setup; changing load order will not resolve the conflict.
+
 If you use a proxy such as Velocity or BungeeCord:
 - If you use Geyser, Floodgate must be installed on the backend server (where Grim is) so Grim can access the Floodgate API.
 - If you use ViaVersion, it must be installed on the backend server (where Grim is) ONLY.
