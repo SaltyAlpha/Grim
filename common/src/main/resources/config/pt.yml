@@ -4,6 +4,10 @@
 # Códigos modificados, ou plugins que utilizam o código do Grim, devem ser privados,
 # ou seu código deve estar totalmente disponível para compradores sem quaisquer custos adicionais.
 
+# Language for new files and missing messages. "auto" uses the JVM language.
+# Use "en", "de", or another supported language code. Existing text keeps precedence.
+language: "auto"
+
 alerts:
     # Além de transmitir alertas para jogadores, eles deveriam ser transmitidos para o terminal também?
     print-to-console: true

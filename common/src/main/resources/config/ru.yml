@@ -4,6 +4,10 @@
 # Модифицированные двоичные файлы, или плагины со скопированным исходным кодом, должны быть приватными,
 # или с полным исходным кодом, доступным покупателям без дополнительной платы.
 
+# Language for new files and missing messages. "auto" uses the JVM language.
+# Use "en", "de", or another supported language code. Existing text keeps precedence.
+language: "auto"
+
 alerts:
     # Кроме трансляции оповещений игрокам, должны ли они также отправляться на консоль?
     print-to-console: true

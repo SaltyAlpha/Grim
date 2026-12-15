@@ -4,6 +4,10 @@
 # Modifizierte Binärdateien, oder Plugins mit kopiertem Grim-Code, müssen privat sein,
 # oder mit vollständigem Quellcode für Käufer ohne zusätzliche Kosten verfügbar sein.
 
+# Sprache für neue Dateien und fehlende Meldungen. „auto“ verwendet die JVM-Sprache.
+# Nutze „de“, „en“ oder einen anderen unterstützten Sprachcode. Eigene Texte behalten Vorrang.
+language: "auto"
+
 alerts:
     # Sollen die Warnungen nicht nur an die Spieler, sondern auch an die Konsole gesendet werden?
     print-to-console: true
