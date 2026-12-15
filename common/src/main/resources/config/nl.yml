@@ -10,6 +10,9 @@ alerts:
     # Dit bepaalt of/hoe waarschuwingen worden gedeeld tussen servers die zijn verbonden met je proxy.
     # Je moet 'bungee-plugin-message-channel' ingeschakeld hebben in je Velocity-configuratie als Velocity in gebruik is.
     proxy:
+        # Gebruik op alle deelnemende servers dezelfde willekeurige sleutel van minstens 32 tekens.
+        # Een lege sleutel schakelt het delen van waarschuwingen uit. Deel de sleutel nooit met clients.
+        secret: ""
         # Moeten er waarschuwingen worden verzonden naar andere servers die verbonden zijn met je proxy?
         send: false
         # Moeten de waarschuwingen die worden ontvangen van andere servers worden aangekondigd op deze server?

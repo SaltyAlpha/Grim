@@ -10,6 +10,9 @@ alerts:
     # Bu, uyarıların proxy'nize bağlı sunucular arasında paylaşılıp paylaşılmayacağını/nasıl paylaşılacağını kontrol eder.
     # Velocity kullanılıyorsa, Velocity yapılandırmanızda 'bungee-plugin-message-channel' etkinleştirilmiş olmalıdır.
     proxy:
+        # Tüm katılımcı sunucularda en az 32 karakterden oluşan aynı rastgele anahtarı kullanın.
+        # Boş bırakılırsa uyarı paylaşımı devre dışı kalır. Anahtarı istemcilerle paylaşmayın.
+        secret: ""
         # Proxy'nize bağlı diğer sunuculara uyarılar gönderilmeli mi?
         send: false
         # Diğer sunuculardan alınan uyarılar bu sunucuya duyurulmalı mı?

@@ -10,6 +10,9 @@ alerts:
     # Questo controlla se e come gli avvisi vengono condivisi tra i server collegati al tuo proxy.
     # Deve essere abilitato 'bungee-plugin-message-channel' nella configurazione di Velocity se Velocity è in uso.
     proxy:
+        # Usa lo stesso segreto casuale di almeno 32 caratteri su tutti i server coinvolti.
+        # Un valore vuoto disattiva lo scambio di avvisi. Non condividere il segreto con i client.
+        secret: ""
         # Gli avvisi devono essere inviati ad altri server collegati al tuo proxy?
         send: false
         # Gli avvisi ricevuti da altri server devono essere annunciati a questo server?
