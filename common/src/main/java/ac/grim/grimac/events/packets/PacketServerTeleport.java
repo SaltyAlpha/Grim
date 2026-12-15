@@ -112,7 +112,11 @@ public class PacketServerTeleport extends PacketListenerAbstract {
 
             // 1.21.2+ client ignore teleports if player is inside vehicle, ABSOLUTE CINEMA MOJANG
             if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_2) && player.compensatedEntities.serverPlayerVehicle != null) {
-                pos = player.getSetbackTeleportUtil().lastKnownGoodPosition.getPos();
+                // The first tracked teleport can arrive before a safe position has been recorded.
+                final var lastKnownGoodPosition = player.getSetbackTeleportUtil().lastKnownGoodPosition;
+                if (lastKnownGoodPosition != null) {
+                    pos = lastKnownGoodPosition.getPos();
+                }
             }
 
             player.sendTransaction();
