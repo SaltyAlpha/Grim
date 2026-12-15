@@ -13,8 +13,6 @@ import org.incendo.cloud.CommandManager;
 import org.incendo.cloud.context.CommandContext;
 import org.jetbrains.annotations.NotNull;
 
-import java.util.Objects;
-
 public class GrimProfile implements BuildableCommand {
     @Override
     public void register(CommandManager<Sender> commandManager, CloudPlatformCommandArguments arguments) {
@@ -32,12 +30,13 @@ public class GrimProfile implements BuildableCommand {
         PlayerSelector target = context.get("target");
 
         PlatformPlayer targetPlatformPlayer = target.getSinglePlayer().getPlatformPlayer();
-        if (Objects.requireNonNull(targetPlatformPlayer, "targetPlatformPlayer").isExternalPlayer()) {
+        if (targetPlatformPlayer != null && targetPlatformPlayer.isExternalPlayer()) {
             sender.sendMessage(MessageUtil.getParsedComponent(sender,"player-not-this-server", "%prefix% &cThis player isn't on this server!"));
             return;
         }
 
-        GrimPlayer grimPlayer = GrimAPI.INSTANCE.getPlayerDataManager().getPlayer(targetPlatformPlayer.getUniqueId());
+        GrimPlayer grimPlayer = targetPlatformPlayer == null ? null
+                : GrimAPI.INSTANCE.getPlayerDataManager().getPlayer(targetPlatformPlayer.getUniqueId());
         if (grimPlayer == null) {
             sender.sendMessage(MessageUtil.getParsedComponent(sender, "player-not-found", "%prefix% &cPlayer is exempt or offline!"));
             return;
