@@ -22,9 +22,20 @@ import org.jetbrains.annotations.Nullable;
 import java.lang.reflect.Method;
 import java.util.UUID;
 
-public class BukkitSenderFactory extends SenderFactory<CommandSender> implements SenderMapper<CommandSender, Sender> {
+public class BukkitSenderFactory extends SenderFactory<CommandSender> implements SenderMapper<CommandSender, Sender>, AutoCloseable {
     private static final @Nullable PaperRichMessages PAPER_RICH_MESSAGES = PaperRichMessages.create();
-    private final BukkitAudiences audiences = BukkitAudiences.create(GrimACBukkitLoaderPlugin.LOADER);
+    private volatile @Nullable BukkitAudiences audiences = BukkitAudiences.create(GrimACBukkitLoaderPlugin.LOADER);
+
+    public void reopen() {
+        if (audiences == null) audiences = BukkitAudiences.create(GrimACBukkitLoaderPlugin.LOADER);
+    }
+
+    @Override
+    public void close() {
+        BukkitAudiences current = audiences;
+        audiences = null;
+        if (current != null) current.close();
+    }
 
     @Override
     protected String getName(CommandSender sender) {
@@ -43,6 +54,8 @@ public class BukkitSenderFactory extends SenderFactory<CommandSender> implements
 
     @Override
     protected void sendMessage(CommandSender sender, Component message) {
+        BukkitAudiences current = audiences;
+        if (current == null) return;
         if (sender instanceof Player && PAPER_RICH_MESSAGES != null && hasInteraction(message)
                 && PAPER_RICH_MESSAGES.send(sender, message)) {
             return;
@@ -50,11 +63,13 @@ public class BukkitSenderFactory extends SenderFactory<CommandSender> implements
 
         // we can safely send async for players and the console - otherwise, send it sync
         if (sender instanceof Player || sender instanceof ConsoleCommandSender || sender instanceof RemoteConsoleCommandSender) {
-            this.audiences.sender(sender).sendMessage(message);
+            current.sender(sender).sendMessage(message);
         } else {
             GrimAPI.INSTANCE.getScheduler().getGlobalRegionScheduler().run(
                     GrimAPI.INSTANCE.getGrimPlugin(),
-                    () -> this.audiences.sender(sender).sendMessage(message)
+                    () -> {
+                        if (audiences == current) current.sender(sender).sendMessage(message);
+                    }
             );
         }
     }
