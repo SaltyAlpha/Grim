@@ -4,6 +4,14 @@ Proxy plugin messages are not proof of a trusted sender. Grim now verifies an
 HMAC-SHA256 signature before interpreting a forwarded alert as MiniMessage.
 Malformed, unsigned, modified, expired and duplicate messages are ignored.
 
+## Backend platform support
+
+Grim detects proxy forwarding from the backend's Spigot BungeeCord or Paper
+Velocity settings. The current Fabric backend does not have an equivalent
+proxy-alert setup. Turning on `send` or `receive` in Grim alone does not enable
+sharing on Fabric, even when players already connect through a proxy. Local
+alerts still work there.
+
 ## Upgrade requirement
 
 Upgrade every backend participating in alert sharing together. In each backend's
