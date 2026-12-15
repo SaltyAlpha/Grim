@@ -51,7 +51,9 @@ public interface PlayerToggleStore {
     /**
      * Apply a user-driven toggle. Stomps any prior source unconditionally; the
      * write goes through the coalesced flush. Multiple toggles within the
-     * debounce window collapse into one DB write of the final value.
+     * debounce window collapse into one DB write of the final value. Mirrors
+     * AlertManager's coupled transitions: verbose on implies alerts on;
+     * alerts off implies verbose off.
      */
     void applyUserToggle(@NotNull UUID uuid, @NotNull String key, boolean value);
 

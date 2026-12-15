@@ -148,9 +148,20 @@ public final class PlayerToggleStoreImpl implements PlayerToggleStore {
         AtomicReference<TogglePair> ref = refFor(slot, key);
         AtomicBoolean dirty = dirtyFor(slot, key);
         if (ref == null || dirty == null) return;
+        markUserToggle(ref, dirty, value);
+        // Keep the persisted pair consistent with AlertManager. Otherwise a stale
+        // verbose=true row would turn alerts back on during the next login.
+        if (KEY_ALERTS.equals(key) && !value) {
+            markUserToggle(slot.verbose, slot.verboseDirty, false);
+        } else if (KEY_VERBOSE.equals(key) && value) {
+            markUserToggle(slot.alerts, slot.alertsDirty, true);
+        }
+        scheduleFlush(slot, uuid);
+    }
+
+    private static void markUserToggle(AtomicReference<TogglePair> ref, AtomicBoolean dirty, boolean value) {
         ref.set(new TogglePair(Source.USER_TOGGLED, value));
         dirty.set(true);
-        scheduleFlush(slot, uuid);
     }
 
     @Override
@@ -190,15 +201,25 @@ public final class PlayerToggleStoreImpl implements PlayerToggleStore {
     }
 
     private void flushDirty(ToggleSlot slot, UUID uuid) {
-        flushOne(uuid, KEY_ALERTS, slot.alertsDirty, slot.alerts);
-        flushOne(uuid, KEY_VERBOSE, slot.verboseDirty, slot.verbose);
-        flushOne(uuid, KEY_BRANDS, slot.brandsDirty, slot.brands);
+        // A logout or shutdown racing an existing flush must wait for its
+        // submissions before the datastore is drained and closed.
+        synchronized (slot) {
+            flushOne(uuid, KEY_ALERTS, slot.alertsDirty, slot.alerts);
+            flushOne(uuid, KEY_VERBOSE, slot.verboseDirty, slot.verbose);
+            flushOne(uuid, KEY_BRANDS, slot.brandsDirty, slot.brands);
+        }
     }
 
     private void flushOne(UUID uuid, String key, AtomicBoolean dirty, AtomicReference<TogglePair> ref) {
         if (!dirty.compareAndSet(true, false)) return;
         Boolean v = ref.get().value();
-        if (v != null) persist(uuid, key, v);
+        if (v == null) return;
+        try {
+            persist(uuid, key, v);
+        } catch (RuntimeException error) {
+            // A rejected write must not interrupt other settings or datastore shutdown.
+            logger.log(Level.WARNING, "[grim-toggle] could not save " + key + " for " + uuid, error);
+        }
     }
 
     private static AtomicReference<TogglePair> refFor(ToggleSlot s, String key) {
@@ -253,6 +274,8 @@ public final class PlayerToggleStoreImpl implements PlayerToggleStore {
 
     @Override
     public void shutdown() {
-        if (ownsScheduler) scheduler.shutdownNow();
+        // DataStoreLifecycle calls this before closing the write queue.
+        slots.keySet().forEach(this::evict);
+        if (ownsScheduler) scheduler.shutdown();
     }
 }
