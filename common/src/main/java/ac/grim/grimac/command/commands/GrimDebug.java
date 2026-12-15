@@ -4,6 +4,7 @@ import ac.grim.grimac.GrimAPI;
 import ac.grim.grimac.command.BuildableCommand;
 import ac.grim.grimac.platform.api.command.PlayerSelector;
 import ac.grim.grimac.platform.api.manager.cloud.CloudPlatformCommandArguments;
+import ac.grim.grimac.platform.api.player.PlatformPlayer;
 import ac.grim.grimac.platform.api.sender.Sender;
 import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.utils.anticheat.MessageUtil;
@@ -46,11 +47,8 @@ public class GrimDebug implements BuildableCommand {
         Sender sender = context.sender();
         PlayerSelector playerSelector = context.getOrDefault("target", null);
 
-        GrimPlayer targetGrimPlayer = parseTarget(sender, playerSelector == null ? sender : playerSelector.getSinglePlayer());
-        if (targetGrimPlayer == null) {
-            sender.sendMessage(MessageUtil.getParsedComponent(sender, "player-not-found", "%prefix% &cPlayer is exempt or offline!"));
-            return;
-        }
+        GrimPlayer targetGrimPlayer = parseTarget(sender, playerSelector == null ? null : playerSelector.getSinglePlayer());
+        if (targetGrimPlayer == null) return;
 
         if (sender.isConsole()) {
             targetGrimPlayer.checkManager.getDebugHandler().toggleConsoleOutput();
@@ -98,16 +96,15 @@ public class GrimDebug implements BuildableCommand {
 
         GrimPlayer grimPlayer = GrimAPI.INSTANCE.getPlayerDataManager().getPlayer(target.getUniqueId());
         if (grimPlayer == null) {
-            User user = PacketEvents.getAPI().getPlayerManager().getUser(sender.getPlatformPlayer().getNative());
             sender.sendMessage(MessageUtil.getParsedComponent(sender, "player-not-found", "%prefix% &cPlayer is exempt or offline!"));
+            PlatformPlayer targetPlayer = target.getPlatformPlayer();
+            if (targetPlayer == null) return null;
 
+            User user = PacketEvents.getAPI().getPlayerManager().getUser(targetPlayer.getNative());
             if (user == null) {
                 sender.sendMessage(Component.text("Unknown PacketEvents user", NamedTextColor.RED));
-            } else {
-                boolean isExempt = GrimAPI.INSTANCE.getPlayerDataManager().shouldCheck(user);
-                if (!isExempt) {
-                    sender.sendMessage(Component.text("User connection state: " + user.getConnectionState(), NamedTextColor.RED));
-                }
+            } else if (!GrimAPI.INSTANCE.getPlayerDataManager().shouldCheck(user)) {
+                sender.sendMessage(Component.text("User connection state: " + user.getConnectionState(), NamedTextColor.RED));
             }
         }
 
