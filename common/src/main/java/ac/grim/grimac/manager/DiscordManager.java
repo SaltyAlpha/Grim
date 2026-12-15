@@ -213,10 +213,19 @@ public class DiscordManager implements StartableInitable, ReloadableInitable {
         if (failure != null) {
             LogUtil.error("Exception caught while sending a Discord webhook alert", failure);
         } else if (response != null) {
-            LogUtil.error("Encountered status code " + response.statusCode() + " with body " + response.body()
-                    + " and headers " + response.headers().map() + " while sending a Discord webhook alert.");
+            LogUtil.error(describeWebhookHttpFailure(response));
         } else {
             LogUtil.error("Discord webhook transport completed without a response.");
         }
+    }
+
+    static String describeWebhookHttpFailure(HttpResponse<String> response) {
+        int status = response.statusCode();
+        if (status < 400) {
+            // Do not surface redirect destinations or response payloads in the log.
+            return "Encountered status code " + status + " while sending a Discord webhook alert.";
+        }
+        return "Encountered status code " + status + " with body " + response.body()
+                + " and headers " + response.headers().map() + " while sending a Discord webhook alert.";
     }
 }
