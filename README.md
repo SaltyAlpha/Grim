@@ -35,7 +35,9 @@ A premium version is planned, which will offer additional subscription-based pai
 
 ## Requirements & Installation
 
-- Java 17 or higher. *For more details, see [Updating-to-Java-17](https://github.com/GrimAnticheat/Grim/wiki/Updating-to-Java-17).*
+- Use the Java version required by your Minecraft server. **Java 17** is Grim's lowest supported version, but newer servers may require a newer JVM.
+  For example, Minecraft 1.21.11 requires **Java 21**, and Fabric for Minecraft 26.1.2–26.2 requires **Java 25**.
+- For help updating Java on older servers, see [Updating to Java 17](https://github.com/GrimAnticheat/Grim/wiki/Updating-to-Java-17).
 - A Spigot, Paper, Folia, or Fabric server environment. *For more details, see [Supported-environments](https://github.com/GrimAnticheat/Grim/wiki/Supported-environments).*
 
 If you use a proxy such as Velocity or BungeeCord:
@@ -62,7 +64,12 @@ information.
 
 ## Compiling From Source
 
-1. `git clone https://github.com/GrimAnticheat/Grim.git`
+Run the Gradle wrapper with JDK 25 to match CI. A full build uses JDK 21 for Bukkit and older Fabric modules and
+JDK 25 for Fabric on Minecraft 26.1.2–26.2. Gradle can download missing toolchains when the configured resolver is
+available. Otherwise, install both JDKs locally and make them
+[discoverable to Gradle](https://docs.gradle.org/current/userguide/toolchains.html).
+
+1. `git clone https://github.com/SaltyAlpha/Grim.git`
 2. `cd Grim`
 3. `./gradlew build`
 4. The final jars will compile into the `<platform>/build/libs` folders
