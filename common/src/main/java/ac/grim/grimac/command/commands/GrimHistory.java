@@ -25,6 +25,7 @@ import ac.grim.grimac.platform.api.sender.Sender;
 import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.utils.anticheat.LogUtil;
 import ac.grim.grimac.utils.anticheat.MessageUtil;
+import ac.grim.grimac.utils.common.BrigadierArgumentUtil;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TextComponent;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -116,7 +117,8 @@ public class GrimHistory implements BuildableCommand {
                     .literal("history", "hist")
                     .permission("grim.history");
             if (withPlayerLiteral) b = b.literal("player");
-            return b.required("target", StringParser.stringParser(), targetSuggestions);
+            // Allow a quoted single argument for offline names like "*_Easy".
+            return b.required("target", StringParser.quotedStringParser(), targetSuggestions);
         };
 
         // handleSessionHelp echoes whichever prefix was used.
@@ -246,7 +248,7 @@ public class GrimHistory implements BuildableCommand {
     /** Prints usage for {@code /grim history <target> session} without an ordinal. */
     private void handleSessionHelp(CommandContext<Sender> ctx, boolean viaPlayer) {
         Sender sender = ctx.sender();
-        String target = ctx.get("target");
+        String target = BrigadierArgumentUtil.quoteIfNeeded(ctx.get("target"));
         // Echo the exact prefix the operator used so the printed examples
         // dispatch on the same branch — a target that needed the 'player'
         // escape hatch (e.g. someone named 'repair') would route through
@@ -666,7 +668,7 @@ public class GrimHistory implements BuildableCommand {
         SuggestionProvider<Sender> onlineProvider = arguments.onlinePlayerSuggestions();
         return SuggestionProvider.blocking((ctx, in) -> {
             String partial = in.remainingInput();
-            String partialLower = partial == null ? "" : partial.toLowerCase(Locale.ROOT);
+            String partialLower = partial == null ? "" : BrigadierArgumentUtil.stripOpeningQuote(partial).toLowerCase(Locale.ROOT);
 
             List<Suggestion> onlineSuggestions;
             try {
@@ -678,17 +680,17 @@ public class GrimHistory implements BuildableCommand {
                 onlineSuggestions = List.of();
             }
 
-            if (partialLower.isEmpty()) return onlineSuggestions;
-
             Set<String> seen = new HashSet<>();
             List<Suggestion> out = new ArrayList<>();
             for (Suggestion s : onlineSuggestions) {
-                if (seen.add(s.suggestion().toLowerCase(Locale.ROOT))) {
-                    out.add(s);
+                String name = s.suggestion().toLowerCase(Locale.ROOT);
+                if (name.startsWith(partialLower) && seen.add(name)) {
+                    out.add(BrigadierArgumentUtil.quoteSuggestion(s));
                     if (out.size() >= MAX_PLAYER_SUGGESTIONS) return out;
                 }
             }
 
+            if (partialLower.isEmpty()) return out;
             DataStoreLifecycle dsl = GrimAPI.INSTANCE.getDataStoreLifecycle();
             if (dsl == null || !dsl.isLoaded() || dsl.dataStore() == null) return out;
             try {
@@ -699,7 +701,7 @@ public class GrimHistory implements BuildableCommand {
                 for (PlayerIdentity id : page.items()) {
                     if (id.currentName() == null) continue;
                     if (seen.add(id.currentName().toLowerCase(Locale.ROOT))) {
-                        out.add(Suggestion.suggestion(id.currentName()));
+                        out.add(Suggestion.suggestion(BrigadierArgumentUtil.quoteIfNeeded(id.currentName())));
                         if (out.size() >= MAX_PLAYER_SUGGESTIONS) return out;
                     }
                 }

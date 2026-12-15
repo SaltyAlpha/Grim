@@ -10,6 +10,7 @@ import ac.grim.grimac.api.storage.history.ViolationEntry;
 import ac.grim.grimac.api.storage.query.Page;
 import ac.grim.grimac.platform.api.sender.Sender;
 import ac.grim.grimac.utils.anticheat.MessageUtil;
+import ac.grim.grimac.utils.common.BrigadierArgumentUtil;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import lombok.experimental.UtilityClass;
 import net.kyori.adventure.text.Component;
@@ -120,7 +121,8 @@ public final class HistoryComponentRenderer {
         String crashedMarker = (!ongoing && s.endedUnexpectedly())
                 ? cfg.getStringElse("grim-history-crashed-marker", " &8(&ccrashed&8)")
                 : "";
-        String detailCommand = "/grim history player " + playerDisplayName + " session " + s.sessionOrdinal();
+        String detailCommand = "/grim history player " + BrigadierArgumentUtil.quoteIfNeeded(playerDisplayName)
+                + " session " + s.sessionOrdinal();
         RenderedTemplate rendered = parse(sender, cfg, "grim-history-session", SESSION_ROW_FALLBACK,
                 Map.ofEntries(
                         // Only sanitize untrusted leaves; keep operator-configured fragments intact.
