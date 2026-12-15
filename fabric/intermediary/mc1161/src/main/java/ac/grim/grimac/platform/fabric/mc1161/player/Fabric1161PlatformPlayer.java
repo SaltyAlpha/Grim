@@ -34,9 +34,9 @@ public class Fabric1161PlatformPlayer extends AbstractFabricPlatformPlayer<Serve
 
     @Override
     public CompletableFuture<Boolean> teleportAsync(Location location) {
-        return FabricFutureUtil.supplySync(() -> {
+        return FabricFutureUtil.teleportOnServerThread(location, world -> {
             serverPlayer().teleportTo(
-                    (ServerLevel) location.getWorld(),
+                    (ServerLevel) world,
                     location.getX(),
                     location.getY(),
                     location.getZ(),
