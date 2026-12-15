@@ -79,12 +79,22 @@ dependencies {
         isTransitive = false // messes with guava otherwise
     }
 
-    compileOnly(libs.floodgate.api)
+    // Floodgate is provided by the platform; only compile against its API jar.
+    compileOnly(libs.floodgate.api) {
+        isTransitive = false
+    }
+    // The platforms supply these at runtime. Declare the APIs used by common
+    // directly rather than relying on a removed snapshot's transitive graph.
+    compileOnly("com.google.guava:guava:32.1.3-jre")
+    compileOnly("com.google.code.gson:gson:2.10.1")
+    compileOnly("com.google.code.findbugs:jsr305:3.0.2")
     compileOnly(libs.viaversion)
     compileOnly(libs.viabackwards)
     compileOnly(libs.netty)
     compileOnly(libs.luckperms)
 
+    testImplementation("com.google.guava:guava:32.1.3-jre")
+    testImplementation("com.google.code.gson:gson:2.10.1")
     testImplementation("org.junit.jupiter:junit-jupiter:5.11.4")
     testImplementation(libs.packetevents.api)
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
