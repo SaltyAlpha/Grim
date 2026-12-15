@@ -44,7 +44,11 @@ object VersionUtil {
                 workingDir(project.projectDir)
                 isIgnoreExitValue = true
             }.standardOutput.asText.get().trim()
-            out.take(minOf(out.length, 7))
+            when {
+                out.isEmpty() -> "unknown"
+                full -> out
+                else -> out.take(7)
+            }
         } catch (e: Exception) {
             "unknown"
         }
@@ -61,6 +65,7 @@ object VersionUtil {
             return null
         }
 
+        if (rawBranch.isEmpty()) return null
         if (raw) return rawBranch
 
         val branch = rawBranch
