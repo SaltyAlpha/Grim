@@ -1,5 +1,9 @@
 package ac.grim.grimac.manager.config.update;
 
+import org.yaml.snakeyaml.nodes.NodeId;
+import org.yaml.snakeyaml.nodes.Tag;
+import org.yaml.snakeyaml.resolver.Resolver;
+
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -14,7 +18,7 @@ public final class ConfigPatcher {
     private final List<String> lines;
     private final Map<String, NodePosition> locationMap;
 
-    // ... (formatValue and YAML_KEYWORDS/SPECIAL_CHARS constants are unchanged) ...
+    private static final Resolver YAML_RESOLVER = new Resolver();
     private static final Set<String> YAML_KEYWORDS_TO_QUOTE = new HashSet<>(Arrays.asList(
             "y", "Y", "yes", "Yes", "YES", "n", "N", "no", "No", "NO",
             "true", "True", "TRUE", "false", "False", "FALSE",
@@ -144,17 +148,10 @@ public final class ConfigPatcher {
         if (value instanceof Boolean || value instanceof Number) return value.toString();
         String s = value.toString();
         if (s.isEmpty()) return "\"\"";
-        boolean needsQuotes = false;
-        if (YAML_KEYWORDS_TO_QUOTE.contains(s) || s.startsWith(" ") || s.endsWith(" ")) {
-            needsQuotes = true;
-        } else {
-            try {
-                if (s.matches("^[+-]?([0-9]*[.])?[0-9]+$")) {
-                    Double.parseDouble(s);
-                    needsQuotes = true;
-                }
-            } catch (NumberFormatException e) { /* Good */ }
-        }
+        // Match the reader's implicit typing so values such as "0x10" and "1e3"
+        // remain strings after a migration rather than becoming numbers.
+        boolean needsQuotes = YAML_KEYWORDS_TO_QUOTE.contains(s) || s.startsWith(" ") || s.endsWith(" ")
+                || !Tag.STR.equals(YAML_RESOLVER.resolve(NodeId.scalar, s, true));
         if (!needsQuotes) {
             for (char c : YAML_SPECIAL_CHARS.toCharArray()) {
                 if (s.indexOf(c) != -1) {
