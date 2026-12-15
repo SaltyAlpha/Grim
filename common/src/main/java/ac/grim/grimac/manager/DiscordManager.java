@@ -9,7 +9,6 @@ import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.utils.anticheat.LogUtil;
 import ac.grim.grimac.utils.anticheat.MessageUtil;
 import ac.grim.grimac.utils.common.arguments.CommonGrimArguments;
-import ac.grim.grimac.utils.data.Pair;
 import ac.grim.grimac.utils.data.webhook.discord.CompiledDiscordTemplate;
 import ac.grim.grimac.utils.data.webhook.discord.Embed;
 import ac.grim.grimac.utils.data.webhook.discord.EmbedField;
@@ -31,7 +30,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -42,10 +40,10 @@ public class DiscordManager implements StartableInitable, ReloadableInitable {
     private static final Predicate<String> HTTPS_URL_REGEX = Pattern.compile("^https://[^/\\s]+/\\S+$").asMatchPredicate();
     private static final Duration timeout = Duration.ofMillis(CommonGrimArguments.URL_TIMEOUT.value());
     private static final HttpClient client = HttpClient.newBuilder().connectTimeout(timeout).build();
-    private static final ConcurrentLinkedDeque<Pair<HttpRequest, CompletableFuture<Boolean>>> requests = new ConcurrentLinkedDeque<>();
+    private static final DiscordWebhookQueue webhookQueue = new DiscordWebhookQueue(
+            request -> client.sendAsync(request, HttpResponse.BodyHandlers.ofString()),
+            System::currentTimeMillis, DiscordManager::logSendFailure);
     private static final AtomicBoolean taskStarted = new AtomicBoolean();
-    private static final AtomicBoolean sending = new AtomicBoolean();
-    private static long rateLimitedUntil;
     private URI url;
     private int embedColor;
     private CompiledDiscordTemplate compiledContent;
@@ -197,13 +195,11 @@ public class DiscordManager implements StartableInitable, ReloadableInitable {
                 .timeout(timeout)
                 .build();
 
-        CompletableFuture<Boolean> future = new CompletableFuture<>();
-
-        requests.add(new Pair<>(request, future));
+        CompletableFuture<Boolean> future = webhookQueue.enqueue(request);
 
         if (!taskStarted.getAndSet(true)) {
             // there's probably a better way to handle rate limits, but this works, so whatever.
-            GrimAPI.INSTANCE.getScheduler().getAsyncScheduler().runAtFixedRate(GrimAPI.INSTANCE.getGrimPlugin(), DiscordManager::tick, 0, 1);
+            GrimAPI.INSTANCE.getScheduler().getAsyncScheduler().runAtFixedRate(GrimAPI.INSTANCE.getGrimPlugin(), webhookQueue::tick, 0, 1);
         }
 
         return future;
@@ -213,34 +209,14 @@ public class DiscordManager implements StartableInitable, ReloadableInitable {
         return url == null;
     }
 
-    private static void tick() {
-        Pair<HttpRequest, CompletableFuture<Boolean>> pair = requests.peek();
-        if (pair != null && rateLimitedUntil < System.currentTimeMillis() && !sending.getAndSet(true)) {
-            HttpRequest request = pair.first();
-            client.sendAsync(request, HttpResponse.BodyHandlers.ofString()).whenComplete((response, throwable) -> {
-                if (throwable != null) {
-                    sending.set(false);
-                    LogUtil.error("Exception caught while sending a Discord webhook alert", throwable);
-                    return;
-                }
-
-                if (response != null && response.statusCode() == 429) {
-                    sending.set(false);
-                    rateLimitedUntil = Math.max(response.headers().firstValueAsLong("X-RateLimit-Reset").getAsLong() * 1000, rateLimitedUntil);
-                    return;
-                }
-
-                requests.remove(pair);
-                sending.set(false);
-
-                // TODO: handle 503 (Service Unavailable)?
-                if (response != null && response.statusCode() >= 400) {
-                    LogUtil.error("Encountered status code " + response.statusCode() + " with body " + response.body() + " and headers " + response.headers().map() + " while sending a Discord webhook alert.");
-                    pair.second().complete(false);
-                } else {
-                    pair.second().complete(true);
-                }
-            });
+    private static void logSendFailure(HttpResponse<String> response, Throwable failure) {
+        if (failure != null) {
+            LogUtil.error("Exception caught while sending a Discord webhook alert", failure);
+        } else if (response != null) {
+            LogUtil.error("Encountered status code " + response.statusCode() + " with body " + response.body()
+                    + " and headers " + response.headers().map() + " while sending a Discord webhook alert.");
+        } else {
+            LogUtil.error("Discord webhook transport completed without a response.");
         }
     }
 }

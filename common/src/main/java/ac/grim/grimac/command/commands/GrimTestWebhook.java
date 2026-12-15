@@ -30,7 +30,7 @@ public class GrimTestWebhook implements BuildableCommand {
 
         WebhookMessage webhookMessage = new WebhookMessage().content(GrimAPI.INSTANCE.getConfigManager().getWebhookTestMessage());
         GrimAPI.INSTANCE.getDiscordManager().sendWebhookMessage(webhookMessage).whenCompleteAsync(((successful, throwable) -> {
-            if (successful == true) {
+            if (Boolean.TRUE.equals(successful)) {
                 context.sender().sendMessage(MessageUtil.miniMessage(GrimAPI.INSTANCE.getConfigManager().getWebhookTestSucceeded()));
                 return;
             }
