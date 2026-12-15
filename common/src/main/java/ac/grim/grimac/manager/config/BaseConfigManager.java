@@ -15,7 +15,9 @@ import java.util.regex.PatternSyntaxException;
  */
 public class BaseConfigManager {
 
-    private final List<Pattern> ignoredClientPatterns = new ArrayList<>();
+    static final String IGNORED_CLIENTS_KEY = "client-brand.ignored-clients";
+
+    private volatile List<Pattern> ignoredClientPatterns = List.of();
     @Getter
     private ConfigManager config = null;
     @Getter
@@ -49,6 +51,7 @@ public class BaseConfigManager {
 
     // initialize the config
     public void load(ConfigManager config) {
+        List<Pattern> newIgnoredClientPatterns = compileIgnoredClientPatterns(config.getStringList(IGNORED_CLIENTS_KEY));
         this.config = config;
 
         int configuredMaxTransactionTime = config.getIntElse("max-transaction-time", 60);
@@ -56,17 +59,7 @@ public class BaseConfigManager {
             LogUtil.warn("Detected invalid max-transaction-time! This setting is clamped between 1 and 180 to prevent issues. Attempting to disable or set this too high can result in memory usage issues.");
         }
 
-        ignoredClientPatterns.clear();
-        List<String> ignoredClients = config.getStringList("client-brand.ignored-clients");
-        if (ignoredClients != null) {
-            for (String string : ignoredClients) {
-                try {
-                    ignoredClientPatterns.add(Pattern.compile(string));
-                } catch (PatternSyntaxException e) {
-                    throw new RuntimeException("Failed to compile client pattern", e);
-                }
-            }
-        }
+        ignoredClientPatterns = newIgnoredClientPatterns;
 
         printAlertsToConsole = config.getBooleanElse("alerts.print-to-console", true);
         prefix = config.getStringElse("prefix", "&bGrim &8»");
@@ -89,6 +82,20 @@ public class BaseConfigManager {
 
     // ran on start, can be used to handle things that can't be done while loading
     public void start() {}
+
+    static List<Pattern> compileIgnoredClientPatterns(List<String> configuredPatterns) {
+        if (configuredPatterns == null || configuredPatterns.isEmpty()) return List.of();
+
+        List<Pattern> compiled = new ArrayList<>(configuredPatterns.size());
+        for (String pattern : configuredPatterns) {
+            try {
+                compiled.add(Pattern.compile(pattern));
+            } catch (PatternSyntaxException e) {
+                throw new IllegalArgumentException("Invalid regular expression in " + IGNORED_CLIENTS_KEY, e);
+            }
+        }
+        return List.copyOf(compiled);
+    }
 
     public boolean isIgnoredClient(String brand) {
         for (Pattern pattern : ignoredClientPatterns) {

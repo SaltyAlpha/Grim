@@ -115,6 +115,9 @@ public class ConfigManagerFileImpl implements ConfigManager, BasicReloadable {
 
         try {
             candidate.loadAll();
+            // The notice filters are interpreted after YAML parsing. Validate
+            // them before replacing a live snapshot, not after publication.
+            BaseConfigManager.compileIgnoredClientPatterns(candidate.getStringList(BaseConfigManager.IGNORED_CLIENTS_KEY));
         } catch (Exception e) {
             throw new RuntimeException("Failed to load config", e);
         }
