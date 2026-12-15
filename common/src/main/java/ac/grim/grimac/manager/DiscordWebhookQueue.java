@@ -62,7 +62,8 @@ final class DiscordWebhookQueue {
             return;
         }
 
-        boolean successful = failure == null && response != null && response.statusCode() < 400;
+        boolean successful = failure == null && response != null
+                && response.statusCode() >= 200 && response.statusCode() < 300;
         requests.remove(head);
         sending.set(false);
         head.result().complete(successful);

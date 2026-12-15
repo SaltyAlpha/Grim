@@ -150,6 +150,46 @@ class DiscordWebhookQueueTest {
     }
 
     @Test
+    void acknowledgesThe2xxRangeIncludingNoContent() {
+        for (int status : new int[]{200, 204, 299}) {
+            var result = queue.enqueue(FIRST);
+            queue.tick();
+            pending.get(pending.size() - 1).complete(response(status, Map.of()));
+            assertEquals(Boolean.TRUE, result.getNow(null), "status " + status);
+        }
+        assertTrue(errors.isEmpty());
+    }
+
+    @Test
+    void redirectsFailWithoutFollowingTheirLocationOrHoldingUpTheQueue() {
+        var found = queue.enqueue(FIRST);
+        var temporaryRedirect = queue.enqueue(SECOND);
+        var next = queue.enqueue(FIRST);
+        var redirect = Map.of("Location", List.of("https://redirect.invalid/"));
+
+        queue.tick();
+        pending.get(0).complete(response(302, redirect));
+        assertEquals(Boolean.FALSE, found.getNow(null));
+        queue.tick();
+        pending.get(1).complete(response(307, redirect));
+        assertEquals(Boolean.FALSE, temporaryRedirect.getNow(null));
+
+        queue.tick();
+        pending.get(2).complete(response(204, Map.of()));
+        assertEquals(Boolean.TRUE, next.getNow(null));
+        queue.tick();
+        assertEquals(List.of(FIRST, SECOND, FIRST), dispatched);
+        assertEquals(2, errors.size());
+    }
+
+    @Test
+    void redirectDiagnosticsIncludeOnlyTheStatus() {
+        var redirected = response(307, Map.of("Location", List.of("https://redirect.invalid/")));
+        assertEquals("Encountered status code 307 while sending a Discord webhook alert.",
+                DiscordManager.describeWebhookHttpFailure(redirected));
+    }
+
+    @Test
     void preservesHttpFailureAndTreatsAMissingResponseAsFailureNotSuccess() {
         var first = queue.enqueue(FIRST);
         var second = queue.enqueue(SECOND);
