@@ -60,6 +60,75 @@ class PlayerToggleStoreTest {
     }
 
     @Test
+    void oldVerboseRowCannotUndoOptOutOnUpgradeOrWhenAlertsAreReenabled() {
+        saved.put(KEY_ALERTS, savedAlerts(false).items().get(0));
+        saved.put(KEY_VERBOSE, savedVerboseOn());
+
+        toggles.prefetch(player);
+        assertFalse(toggles.current(player, KEY_ALERTS));
+        assertFalse(toggles.current(player, KEY_VERBOSE));
+        assertTrue(writes.isEmpty(), "prefetch must not write on the query thread");
+        toggles.applyUserToggle(player, KEY_ALERTS, true);
+        reconnect();
+        assertTrue(toggles.current(player, KEY_ALERTS));
+        assertFalse(toggles.current(player, KEY_VERBOSE));
+        assertEquals(0, saved.get(KEY_VERBOSE).value()[0]);
+    }
+
+    @Test
+    void lateAlertsOptOutRepairsOnlyTheContradictoryVerboseRowOnLogout() {
+        var read = delayAlerts();
+        saved.put(KEY_VERBOSE, savedVerboseOn());
+        toggles.prefetch(player);
+        assertTrue(toggles.current(player, KEY_VERBOSE));
+        read.complete(savedAlerts(false));
+        assertFalse(toggles.current(player, KEY_VERBOSE));
+        toggles.evict(player);
+        assertEquals(List.of(KEY_VERBOSE), writes);
+        assertEquals(0, saved.get(KEY_VERBOSE).value()[0]);
+    }
+
+    @Test
+    void lateVerboseCannotReenableAnExistingOptOut() {
+        saved.put(KEY_ALERTS, savedAlerts(false).items().get(0));
+        var read = new CompletableFuture<Page<SettingRecord>>();
+        pending.put(KEY_VERBOSE, read);
+        toggles.prefetch(player);
+        List<Boolean> restored = new ArrayList<>();
+        toggles.restoreLateValue(player, KEY_VERBOSE, Runnable::run, restored::add);
+        read.complete(new Page<>(List.of(savedVerboseOn()), null));
+        assertEquals(List.of(false), restored);
+        assertFalse(toggles.current(player, KEY_ALERTS));
+    }
+
+    @Test
+    void explicitVerboseCommandWinsOverOldAlertsOptOut() {
+        var read = delayAlerts();
+        saved.put(KEY_VERBOSE, savedVerboseOn());
+        toggles.prefetch(player);
+        toggles.applyUserToggle(player, KEY_VERBOSE, true);
+        read.complete(savedAlerts(false));
+        toggles.evict(player);
+        assertEquals(1, saved.get(KEY_ALERTS).value()[0]);
+        assertEquals(1, saved.get(KEY_VERBOSE).value()[0]);
+    }
+
+    @Test
+    void permissionDefaultIsNotEvidenceOfInconsistentStoredPreferences() {
+        saved.put(KEY_VERBOSE, savedVerboseOn());
+        toggles.prefetch(player);
+        toggles.applyPermissionDefault(player, KEY_ALERTS, false);
+        assertTrue(toggles.current(player, KEY_VERBOSE));
+        toggles.evict(player);
+        assertFalse(writes.contains(KEY_VERBOSE));
+    }
+
+    private SettingRecord savedVerboseOn() {
+        // Older versions flushed alerts first, so this row may have the newer timestamp.
+        return new SettingRecord(SettingScope.PLAYER, player.toString(), KEY_VERBOSE, new byte[]{1}, 2);
+    }
+
+    @Test
     void verboseImpliesAlertsButDisablingVerboseLeavesAlertsEnabled() {
         toggles.applyUserToggle(player, KEY_VERBOSE, true);
         reconnect();

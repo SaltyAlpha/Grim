@@ -133,7 +133,10 @@ public final class PlayerToggleStoreImpl implements PlayerToggleStore {
                             return;
                         }
                         Boolean value = decodeBool(page);
-                        if (value != null) trySetWithPrecedence(ref, Source.PERSISTED, value);
+                        if (value != null && trySetWithPrecedence(ref, Source.PERSISTED, value)
+                                && (ref == slot.alerts || ref == slot.verbose)) {
+                            reconcileVerbose(slot);
+                        }
                         read.complete(value == null ? ReadResult.UNAVAILABLE : ReadResult.PRESENT);
                     });
         } catch (RuntimeException error) {
@@ -142,10 +145,27 @@ public final class PlayerToggleStoreImpl implements PlayerToggleStore {
         }
     }
 
+    // Older builds saved alerts=off without clearing verbose=on. The write
+    // order isn't the command order, so timestamps can't resolve this pair.
+    // Honour the opt-out only when both rows were actually read. A concurrent
+    // command wins the CAS; the ordinary flush/eviction saves the correction.
+    private static TogglePair reconcileVerbose(ToggleSlot slot) {
+        TogglePair verbose = slot.verbose.get();
+        if (verbose.source() != Source.PERSISTED || !Boolean.TRUE.equals(verbose.value())) return verbose;
+        TogglePair alerts = slot.alerts.get();
+        if (alerts.source() != Source.PERSISTED || !Boolean.FALSE.equals(alerts.value())) return verbose;
+        TogglePair off = new TogglePair(Source.PERSISTED, false);
+        if (!slot.verbose.compareAndSet(verbose, off)) return slot.verbose.get();
+        slot.verboseDirty.set(true);
+        return off;
+    }
+
     @Override
     public @Nullable Boolean current(@NotNull UUID uuid, @NotNull String key) {
         ToggleSlot slot = slots.get(uuid);
         if (slot == null) return null;
+        // A login can read the pair between the prefetch CAS and reconciliation.
+        if (KEY_VERBOSE.equals(key)) return reconcileVerbose(slot).value();
         AtomicReference<TogglePair> ref = refFor(slot, key);
         return ref == null ? null : ref.get().value();
     }
