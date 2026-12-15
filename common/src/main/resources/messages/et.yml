@@ -1,0 +1,104 @@
+# GrimAC eestikeelsed sõnumid. Tõlke algversioon: hinoobers (#488).
+# \u00BB tähistab märki ».
+prefix: "&bGrim &8\u00BB"
+
+alerts-enabled: "%prefix% &fMärguanded on sisse lülitatud"
+alerts-disabled: "%prefix% &fMärguanded on välja lülitatud"
+verbose-enabled: "%prefix% &fÜksikasjalikud teated on sisse lülitatud"
+verbose-disabled: "%prefix% &fÜksikasjalikud teated on välja lülitatud"
+brands-enabled: "%prefix% &fKlienditeated on sisse lülitatud"
+brands-disabled: "%prefix% &fKlienditeated on välja lülitatud"
+client-brand-format: "%prefix% &f%player% liitus serveriga. Klient: %brand%"
+console-specify-target: "%prefix% &cKonsoolist käsku andes pead määrama mängija!"
+reloading: "%prefix% &7Seadete taaslaadimine..."
+reloaded: "%prefix% &fSeaded on uuesti laaditud."
+reload-failed: "%prefix% &cSeadete taaslaadimine ebaõnnestus."
+player-not-found: "%prefix% &cMängija on kontrollist vabastatud või pole võrgus!"
+player-not-this-server: "%prefix% &cMängija pole selles serveris!"
+sender-not-found: "%prefix% &cKontrollist vabastatud mängija ei saa seda käsku kasutada!"
+spectate-return: "<click:run_command:/grim stopspectating><hover:show_text:\"/grim stopspectating\">\n%prefix% &fEelmisse asukohta naasmiseks klõpsa siin\n</hover></click>"
+cannot-spectate-return: "%prefix% &cSaad seda teha ainult pärast mängija jälgimist"
+cannot-run-on-self: "%prefix% &cSa ei saa seda käsku enda peal kasutada!"
+upload-log: "%prefix% &fSilumislogi on üles laaditud: %url%"
+upload-log-start: "%prefix% &fLogi laaditakse üles... Palun oota"
+upload-log-not-found: "%prefix% &cSeda logi ei leitud"
+upload-log-upload-failure: "%prefix% &cLogi üleslaadimine ebaõnnestus. Lähemalt vaata konsoolist."
+disconnect:
+    timeout: "<lang:disconnect.timeout>"
+    closed: "<lang:disconnect.closed>"
+    error: "<red>Pakettide töötlemisel tekkis viga. Võta ühendust serveri haldajatega."
+    blacklisted-forge: "<red>Sinu Forge'i versioon on keelatud sisseehitatud löögiulatuse pettuse tõttu.<newline><gold>Mõjutatud versioonid: 1.18.2–1.19.3<newline><newline><red>Lisateave: https://github.com/MinecraftForge/MinecraftForge/issues/9309."
+run-as-player: "%prefix% &cSeda käsku saavad kasutada ainult mängijad!"
+run-as-player-or-console: "%prefix% &cSeda käsku saavad kasutada ainult mängijad või konsool!"
+webhook-not-enabled: "Discordi veebihaagid pole lubatud!"
+webhook-test-message: "Proovisõnum"
+webhook-test-succeeded: "Discordi veebihaagi test õnnestus!"
+webhook-test-failed: "Discordi veebihaagi test ebaõnnestus!"
+
+# Märguannete kohatäitjad: %prefix%, %player%, %check_name%, %description%,
+# %experimental%, %vl% (rikkumiste arv) ja %verbose% (kontrolli lisateave).
+alerts-format: "%prefix% &f%player% &bei läbinud kontrolli <hover:show_text:\"&b%check_name%%experimental%\n&8Kirjeldus: &f%description%\">&f%check_name%%experimental%</hover> &f(x&c%vl%&f) &7%verbose%"
+alerts-format-proxy: "%prefix% &f[&cproxy&f] &f%player% &bei läbinud kontrolli &f%check_name%%experimental% &f(x&c%vl%&f) &7%verbose%"
+experimental-symbol: "*"
+
+profile:
+    - "&7======================"
+    - "%prefix% &bMängija profiil: &f%player%"
+    - "&bPing: &f%ping%"
+    - "&bVersioon: &f%version%"
+    - "&bKlient: &f%brand%"
+    - "&bHiire horisontaalne tundlikkus: &f%h_sensitivity%%"
+    - "&bHiire vertikaalne tundlikkus: &f%v_sensitivity%%"
+    - "&bFastMath on lubatud: &f%fast_math%"
+    - "&7======================"
+help:
+    - "&7======================"
+    - "/grim alerts &f- &7Lülita märguanded sisse või välja"
+    - "/grim brands &f- &7Lülita klienditeated sisse või välja"
+    - "/grim profile <player> &f- &7Vaata mängija andmeid"
+    - "/grim help &f- &7Vaata seda abiteksti"
+    - "/grim debug <player> &f- &7Kuva ennustuse silumisandmed arendajale"
+    - "/grim perf &f- &7Kuva ennustusele kuluv aeg millisekundites"
+    - "/grim reload &f- &7Laadi seaded uuesti"
+    - "/grim spectate <player> &f- &7Jälgi mängijat"
+    - "/grim verbose &f- &7Näita iga rikkumist kohe ja ilma puhvrita"
+    - "/grim log [0-255] &f- &7Laadi üles ennustuse silumislogi"
+    - "/grim history <player> &f- &7Näita seansse alates uusimast"
+    - "/grim history <player> page <N> &f- &7Ava seansiloendi lehekülg N"
+    - "/grim history <player> session <N|latest> [-d] [-v] &f- &7Näita seansi andmeid alates uusimast rikkumisest"
+    - "/grim history <player> session <N|latest> page <N> [-d] [-v] &f- &7Ava seansi rikkumiste lehekülg N"
+    - "&7======================"
+
+# /grim history kasutab MiniMessage'i malle. Hiirega peale liikudes kuvatava
+# teksti saad määrata <hover:show_text:'...'> sildis või eraldi mallis.
+grim-history-load-failure: "%prefix% &cAjaloo laadimine ebaõnnestus! Vaata vigu serveri konsoolist."
+grim-history-disabled: "%prefix% &cAjalugu on välja lülitatud!"
+grim-history-failed: "%prefix% &cAjaloo laadimine ebaõnnestus: &7%error%"
+grim-history-unknown-player: "%prefix% &cTundmatu mängija: &f%player%"
+grim-history-no-sessions: "%prefix% &7Mängijal &f%player% &7pole salvestatud seansse."
+grim-history-session-not-found: "%prefix% &cMängija &f%player% &cseanssi &f%ordinal% &cei leitud."
+
+grim-history-header: "%prefix% &bMängija &f%player% &bseansid &8[&f%page%&7/&f%max_pages%&8]"
+grim-history-session: "<hover:show_text:'&bSeanss &7%session_uuid%<newline>&7Seansi andmete vaatamiseks klõpsa siin<newline>&7või kasuta käsku &e%detail_command%.'>%prefix% &8[&b%grim_version%&8] &8[&b%server_name%&8] &8[&b%client_version%&8] &bSeanss &f%ordinal%&b, kestus &f%duration%&b, rikkumisi &c%violations% &8[&c%unique_checks%&8]%crashed_marker% &8(&7%timeago% tagasi&8)</hover>"
+
+# Katkenud seansi märgend algab tühikuga. Tavalisel sulgemisel seda ei kuvata.
+grim-history-crashed-marker: " &8(&ckatkenud&8)"
+
+grim-history-detail-header: "%prefix% &bMängija &f%player% &bseansi &f%ordinal% &bandmed:"
+grim-history-detail-meta1: "%prefix% &bGrim: &f%grim_version%&b, server: &f%server_name%&b, kestus: &f%duration%&b, aeg: &7%timeago% tagasi"
+grim-history-detail-meta2: "%prefix% &bKliendi versioon: &f%client_version%&b, klient: &f%client_brand%"
+grim-history-detail-violations-header: "%prefix% &bRikkumised: &8(kokku %violations%, eri kontrolle %unique_checks%)"
+grim-history-detail-empty: "%prefix% &7- (puuduvad)"
+grim-history-detail-group: "<hover:show_text:'&bRikkumised vahemikus &f%bucket_start%–%bucket_end%&b:%bucket_hover_entries%'>%prefix% &7- %checks_list% &8(&b%offset%&8)</hover>"
+grim-history-detail-group-hover: "&bRikkumised vahemikus &f%bucket_start%–%bucket_end%&b:%bucket_hover_entries%"
+grim-history-detail-group-hover-entry: "<newline>&8  %offset% &b%check%%description%%verbose%"
+grim-history-hover-description: " — &f%description%"
+grim-history-detail-group-hover-verbose: " — &7%verbose%"
+grim-history-detail-entry: "%prefix% &7- &f%check% &8(&b%offset%&8)&7 %verbose%"
+grim-history-detail-entry-hover: "&b%check%%description%<newline>&8@ %offset% — rikkumiste arv %vl%%verbose%"
+grim-history-detail-entry-hover-verbose: "<newline>&7%verbose%"
+grim-history-check-count: "&f%check_name%&7 x&c%count%"
+
+# Skeemi tunnused. Vt config.yml.
+config-flavor: V2
+config-version: 2

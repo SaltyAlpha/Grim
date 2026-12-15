@@ -1,0 +1,21 @@
+# MongoDB seaded. Hoia ühendusstringis sisalduvaid pääsuandmeid saladuses.
+mongo:
+  connection-string: "mongodb://localhost:27017"
+
+  # Selles andmebaasis hoitakse Grimi kogusid.
+  database: "grim"
+
+  batch-flush-cap: 256
+
+  # Tabelite või kogude nimed.
+  tables:
+    meta: grim_meta
+    checks: grim_checks
+    players: grim_players
+    sessions: grim_sessions
+    violations: grim_violations
+    settings: grim_settings
+
+# Skeemi tunnused. Vt config.yml.
+config-flavor: V2
+config-version: 1

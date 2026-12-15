@@ -1,0 +1,32 @@
+# Redis. Ühenduse andmed, võtmete eesliide ja ajalimiit.
+redis:
+  host: "localhost"
+  port: 6379
+
+  database: 0
+
+  user: ""
+  password: ""
+
+  # Eralda vajaduse korral eri rakenduste võtmed eesliitega.
+  key-prefix: ""
+
+  # Ühenduse ajalimiit millisekundites.
+  timeout-ms: 2000
+  batch-flush-cap: 256
+
+  # Hoiata, kui Redist kasutatakse ajaloo säilitamiseks.
+  warn-on-history: true
+
+  # Tabelite või kogude nimed.
+  tables:
+    meta: grim_meta
+    checks: grim_checks
+    players: grim_players
+    sessions: grim_sessions
+    violations: grim_violations
+    settings: grim_settings
+
+# Skeemi tunnused. Vt config.yml.
+config-flavor: V2
+config-version: 1

@@ -1,0 +1,24 @@
+# Veebihaakide kasutusjuhend: https://support.discord.com/hc/en-us/articles/228383668
+
+enabled: false
+webhook: ""
+# Vaikimisi kontrollitakse Discordi veebihaagi aadressi vormingut.
+# Kui vormingu kontroll on keelatud, peab aadress siiski kasutama HTTPS-i.
+disable-webhook-validation: false
+embed-title: "**Grimi märguanne**"
+embed-color: "#00FFFF"
+include-timestamp: true
+# Asenda sõnumi väärtustes leiduvad längülakomad, et säilitada vormindus.
+backtick-replacement-char: "ˋ" # Vaikimisi U+02CB
+violation-content:
+    - "**Mängija**: `%player%`"
+    - "**Kontroll**: %check%"
+    - "**Rikkumised**: %violations%"
+    - "**Kliendi versioon**: %version%"
+    - "**Klient**: `%brand%`"
+    - "**Ping**: %ping%"
+    - "**TPS**: %tps%"
+
+# Skeemi tunnused. Vt config.yml.
+config-flavor: V2
+config-version: 1

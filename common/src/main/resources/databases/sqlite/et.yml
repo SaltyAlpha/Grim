@@ -1,0 +1,23 @@
+# SQLite’i kohalik andmebaas on mõeldud ainult ühele serverile.
+# Mitme serveri korral vali failis database.yml sobiv võrguandmebaas.
+sqlite:
+  # Suhteline failitee algab Grimi andmekaustast.
+  path: "data/history.v1.db"
+
+  # Määra logimise ja kettale kirjutamise režiim.
+  journal-mode: WAL
+
+  synchronous-mode: NORMAL
+
+  # Lukustatud andmebaasi vabanemise ooteaeg millisekundites.
+  busy-timeout-ms: 5000
+
+  # Vahemällu jäetavate lehekülgede arv.
+  cache-pages: 10000
+
+  # Korraga kirjutatavate kirjete ülempiir.
+  batch-flush-cap: 256
+
+# Skeemi tunnused. Vt config.yml.
+config-flavor: V2
+config-version: 1
