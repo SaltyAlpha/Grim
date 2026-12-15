@@ -78,16 +78,20 @@ public class GrimLog implements BuildableCommand {
 
     @Override
     public void register(CommandManager<Sender> commandManager, CloudPlatformCommandArguments arguments) {
-        Command<Sender> command = commandManager.commandBuilder("grim", "grimac")
-                .literal("log", "logs")
-                .permission("grim.log")
-                .required("flagId", IntegerParser.integerParser())
-                .handler(this::handleLog)
-                .manager(commandManager)
-                .build();
+        Command<Sender> command = logCommand(commandManager, "log").manager(commandManager).build();
+        // Cloud's subcommand alias is not exposed with its argument by Paper's Brigadier tree.
         commandManager
                 .command(command)
+                .command(logCommand(commandManager, "logs"))
                 .command(commandManager.commandBuilder("gl").proxies(command));
+    }
+
+    private Command.Builder<Sender> logCommand(CommandManager<Sender> commandManager, String literal) {
+        return commandManager.commandBuilder("grim", "grimac")
+                .literal(literal)
+                .permission("grim.log")
+                .required("flagId", IntegerParser.integerParser())
+                .handler(this::handleLog);
     }
 
     private void handleLog(@NotNull CommandContext<Sender> context) {
