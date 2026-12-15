@@ -11,6 +11,7 @@ import java.util.ArrayDeque;
 import java.util.Queue;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -162,6 +163,93 @@ class SpectateManagerTest {
         assertFalse(f.manager.isSpectating(player.id));
     }
 
+    @Test
+    void blockedSpectatorModeDoesNotTeleportOrLeaveASession() {
+        Fixture f = new Fixture();
+        Player player = f.player(GameMode.CREATIVE);
+        player.blockSpectatorMode = true;
+        f.manager.spectate(player.platform, f.target(), () -> { throw new AssertionError("Entry failed"); });
+        f.scheduler.drain();
+        assertEquals(GameMode.CREATIVE, player.mode);
+        assertEquals(0, player.teleports);
+        assertEquals(1, player.messages);
+        assertFalse(f.manager.isSpectating(player.id));
+    }
+
+    @Test
+    void failedFirstEntryRestoresOriginalModeWithoutASecondTeleport() {
+        for (boolean exceptionally : new boolean[]{false, true}) {
+            Fixture f = new Fixture();
+            Player player = f.player(GameMode.ADVENTURE);
+            f.manager.spectate(player.platform, f.target(), () -> { throw new AssertionError("Entry failed"); });
+            f.scheduler.drain();
+            assertEquals(GameMode.SPECTATOR, player.mode);
+            assertEquals(1, player.teleports);
+            if (exceptionally) {
+                player.teleportFuture.completeExceptionally(new IllegalStateException("World disappeared"));
+            } else {
+                player.teleportFuture.complete(false);
+            }
+            f.scheduler.drain();
+            assertEquals(GameMode.ADVENTURE, player.mode);
+            assertEquals(1, player.teleports);
+            assertEquals(1, player.messages);
+            assertFalse(f.manager.isSpectating(player.id));
+        }
+    }
+
+    @Test
+    void declinedTargetSwitchPreservesSessionAndOriginalReturnPoint() {
+        Fixture f = new Fixture();
+        Player player = f.player(GameMode.CREATIVE);
+        AtomicInteger starts = new AtomicInteger();
+        f.manager.spectate(player.platform, f.target(), starts::incrementAndGet);
+        f.scheduler.drain();
+        assertEquals(0, starts.get());
+        player.teleportFuture.complete(true);
+        f.scheduler.drain();
+        assertEquals(1, starts.get());
+
+        player.teleportFuture = new CompletableFuture<>();
+        f.manager.spectate(player.platform, f.target(), starts::incrementAndGet);
+        f.manager.disable(player.platform, true);
+        f.scheduler.drain();
+        assertEquals(2, player.teleports); // No competing return teleport while entry is pending.
+        player.teleportFuture.complete(false);
+        f.scheduler.drain();
+        assertEquals(1, starts.get());
+        assertEquals(1, player.messages);
+        assertEquals(GameMode.SPECTATOR, player.mode);
+        assertTrue(f.manager.isSpectating(player.id));
+
+        player.teleportFuture = new CompletableFuture<>();
+        f.manager.disable(player.platform, true);
+        f.scheduler.drain();
+        assertEquals(3, player.teleports);
+        assertEquals(14, player.teleportTarget.getX());
+        player.teleportFuture.complete(true);
+        f.scheduler.drain();
+        assertEquals(GameMode.CREATIVE, player.mode);
+        assertFalse(f.manager.isSpectating(player.id));
+    }
+
+    @Test
+    void lateEntryFailureDoesNotChangeModeOnAnotherConnection() {
+        Fixture f = new Fixture();
+        Player original = f.player(GameMode.SURVIVAL);
+        f.manager.spectate(original.platform, f.target(), () -> { throw new AssertionError("Entry failed"); });
+        f.scheduler.drain();
+
+        Player reconnected = f.reconnect(original, GameMode.SPECTATOR);
+        original.online = true;
+        original.teleportFuture.complete(false);
+        f.scheduler.drain();
+        assertTrue(f.manager.isSpectating(reconnected.id));
+        assertEquals(GameMode.SPECTATOR, reconnected.mode);
+        assertEquals(1, original.gameModeWrites);
+        assertEquals(0, reconnected.messages);
+    }
+
     private static PlatformWorld world(AtomicReference<PlatformWorld> availableWorld, boolean loaded) {
         return (PlatformWorld) Proxy.newProxyInstance(PlatformWorld.class.getClassLoader(),
                 new Class<?>[]{PlatformWorld.class},
@@ -181,8 +269,16 @@ class SpectateManagerTest {
             availableWorld.set(world(availableWorld, true));
         }
 
+        private Player player(GameMode mode) {
+            return new Player(UUID.randomUUID(), mode, availableWorld.get(), scheduler);
+        }
+
+        private Location target() {
+            return new Location(availableWorld.get(), 32, 64, 45, 0, 0);
+        }
+
         private Player begin(GameMode previousMode) {
-            Player player = new Player(UUID.randomUUID(), previousMode, availableWorld.get(), scheduler);
+            Player player = player(previousMode);
             assertTrue(manager.enable(player.platform));
             player.mode = GameMode.SPECTATOR;
             return player;
@@ -217,6 +313,7 @@ class SpectateManagerTest {
         private final UUID id;
         private final PlatformPlayer platform;
         private boolean online = true;
+        private boolean blockSpectatorMode;
         private GameMode mode;
         private int gameModeWrites;
         private int teleports;
@@ -238,7 +335,8 @@ class SpectateManagerTest {
                         case "setGameMode" -> {
                             assertTrue(scheduler.running, "game mode changes must use the entity scheduler");
                             gameModeWrites++;
-                            this.mode = (GameMode) args[0];
+                            GameMode requested = (GameMode) args[0];
+                            if (requested != GameMode.SPECTATOR || !blockSpectatorMode) this.mode = requested;
                             yield null;
                         }
                         case "teleportAsync" -> {

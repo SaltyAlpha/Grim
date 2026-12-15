@@ -86,6 +86,51 @@ public class SpectateManager implements StartableInitable, ReloadableInitable {
                 : spectatingPlayers.replace(uuid, current, next);
     }
 
+    public void spectate(PlatformPlayer player, Location destination, Runnable onStarted) {
+        PlatformWorld world = destination.getWorld();
+        entityExecutor.accept(player, () -> {
+            if (!player.isOnline()) return;
+            UUID uuid = player.getUniqueId();
+            boolean started = enable(player);
+            SpectateSession session = spectatingPlayers.get(uuid);
+            if (session == null || !session.busy.compareAndSet(false, true)) return;
+
+            try {
+                player.setGameMode(GameMode.SPECTATOR);
+                if (player.getGameMode() != GameMode.SPECTATOR) {
+                    spectatingPlayers.remove(uuid, session);
+                    player.sendMessage(Component.text("Could not enter spectator mode.", NamedTextColor.RED));
+                    session.busy.set(false);
+                    return;
+                }
+                player.teleportAsync(destination).whenComplete((success, error) ->
+                        entityExecutor.accept(player, () ->
+                                completeEntry(player, uuid, session, started, error == null && Boolean.TRUE.equals(success), onStarted)));
+            } catch (RuntimeException exception) {
+                completeEntry(player, uuid, session, started, false, onStarted);
+            } finally {
+                // Location uses a weak world reference; keep the destination wrapper alive during conversion.
+                Reference.reachabilityFence(world);
+            }
+        });
+    }
+
+    private void completeEntry(PlatformPlayer player, UUID uuid, SpectateSession session,
+                               boolean started, boolean teleported, Runnable onStarted) {
+        try {
+            if (!isCurrent(player, uuid, session)) return;
+            if (teleported) {
+                if (started && canRestore(player, uuid, session)) onStarted.run();
+            } else {
+                // A failed target switch must not discard the original return point.
+                if (started && canRestore(player, uuid, session)) restoreGameMode(player, uuid, session);
+                player.sendMessage(Component.text("Teleport failed, please try again.", NamedTextColor.RED));
+            }
+        } finally {
+            session.busy.set(false);
+        }
+    }
+
     public void onLogin(UUID uuid) {
         hiddenPlayers.add(uuid);
     }
@@ -115,14 +160,14 @@ public class SpectateManager implements StartableInitable, ReloadableInitable {
         if (session == null) return;
 
         entityExecutor.accept(player, () -> {
-            if (!canRestore(player, uuid, session) || !session.restoring.compareAndSet(false, true)) return;
+            if (!canRestore(player, uuid, session) || !session.busy.compareAndSet(false, true)) return;
 
             PlatformWorld world;
             try {
                 world = teleportBack ? session.previous.worldLookup.get() : null;
                 if (world != null && !world.isLoaded()) world = null;
             } catch (RuntimeException exception) {
-                session.restoring.set(false);
+                session.busy.set(false);
                 throw exception;
             }
             if (world == null) {
@@ -174,12 +219,12 @@ public class SpectateManager implements StartableInitable, ReloadableInitable {
                 player.sendMessage(Component.text("Could not restore your previous game mode, please try again.", NamedTextColor.RED));
             }
         } finally {
-            session.restoring.set(false);
+            session.busy.set(false);
         }
     }
 
     private void teleportFailed(PlatformPlayer player, SpectateSession session) {
-        session.restoring.set(false);
+        session.busy.set(false);
         player.sendMessage(Component.text("Teleport failed, please try again.", NamedTextColor.RED));
     }
 
@@ -190,7 +235,7 @@ public class SpectateManager implements StartableInitable, ReloadableInitable {
     private static final class SpectateSession {
         private final PreviousState previous;
         private final boolean disconnected;
-        private final AtomicBoolean restoring = new AtomicBoolean();
+        private final AtomicBoolean busy = new AtomicBoolean();
 
         private SpectateSession(PreviousState previous, boolean disconnected) {
             this.previous = previous;
