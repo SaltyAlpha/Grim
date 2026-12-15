@@ -2,8 +2,8 @@
  <h1>GrimAC</h1>
 
  <div>
-  <a href="https://github.com/GrimAnticheat/Grim/actions/workflows/gradle-publish.yml">
-   <img alt="Workflow" src="https://img.shields.io/github/actions/workflow/status/GrimAnticheat/Grim/gradle-publish.yml?style=flat&logo=github"/>
+  <a href="https://github.com/SaltyAlpha/Grim/actions/workflows/gradle-publish.yml?query=branch%3A2.0">
+   <img alt="SaltyAlpha build status" src="https://img.shields.io/github/actions/workflow/status/SaltyAlpha/Grim/gradle-publish.yml?branch=2.0&amp;style=flat&amp;logo=github"/>
   </a>&nbsp;&nbsp;
   <a href="https://modrinth.com/plugin/grimac">
    <img alt="Modrinth" src="https://img.shields.io/modrinth/v/LJNGWSvH?style=flat&label=version&logo=modrinth">
@@ -25,13 +25,23 @@ A premium version is planned, which will offer additional subscription-based pai
 
 ## Downloads
 
-- Latest updates:
-  - **[Modrinth](https://modrinth.com/plugin/grimac)** *(recommended)*
-  - GitHub
-  artifacts: [Bukkit](https://nightly.link/GrimAnticheat/Grim/workflows/gradle-publish/2.0/grimac-bukkit.zip), [Fabric](https://nightly.link/GrimAnticheat/Grim/workflows/gradle-publish/2.0/grimac-fabric.zip) *(bleeding edge)*
-- Major releases only:
-  - ~~[Hangar](https://hangar.papermc.io/GrimAnticheat/GrimAnticheat)~~
-  - ~~[SpigotMC](https://www.spigotmc.org/resources/grim-anticheat.99923/)~~
+### SaltyAlpha builds
+
+Open [GitHub Actions for branch 2.0](https://github.com/SaltyAlpha/Grim/actions/workflows/gradle-publish.yml?query=branch%3A2.0)
+and choose a successful run. Sign in to GitHub to download the ZIP under **Artifacts**, then extract the JAR for your server:
+
+- **Spigot, Paper or Folia:** Download `grimac-bukkit` and install the extracted `grimac-bukkit-*.jar` in `plugins/`.
+- **Fabric:** Download `grimac-fabric` and install the extracted `grimac-fabric-*.jar` in `mods/` with a compatible
+  [Fabric API](https://modrinth.com/mod/fabric-api).
+
+Keep only one GrimAC JAR installed. Leave the ZIP and any nested JARs out of the server folders.
+
+### Upstream builds
+
+[Modrinth](https://modrinth.com/plugin/grimac) and the upstream development artifacts
+([Bukkit](https://nightly.link/GrimAnticheat/Grim/workflows/gradle-publish/2.0/grimac-bukkit.zip),
+[Fabric](https://nightly.link/GrimAnticheat/Grim/workflows/gradle-publish/2.0/grimac-fabric.zip))
+are from GrimAnticheat, not this repository.
 
 ## Requirements & Installation
 
@@ -72,7 +82,7 @@ available. Otherwise, install both JDKs locally and make them
 1. `git clone https://github.com/SaltyAlpha/Grim.git`
 2. `cd Grim`
 3. `./gradlew build`
-4. The final jars will compile into the `<platform>/build/libs` folders
+4. Use `grimac-bukkit-*.jar` from `bukkit/build/libs/`, or `grimac-fabric-*.jar` from `fabric/build/libs/`.
 
 Set [`SOURCE_DATE_EPOCH`](https://reproducible-builds.org/specs/source-date-epoch/) to a fixed Unix timestamp in
 seconds to keep the embedded build timestamp reproducible. When unset, builds record their current time.
