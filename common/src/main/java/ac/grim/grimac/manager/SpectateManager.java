@@ -4,6 +4,7 @@ import ac.grim.grimac.GrimAPI;
 import ac.grim.grimac.manager.init.ReloadableInitable;
 import ac.grim.grimac.manager.init.start.StartableInitable;
 import ac.grim.grimac.platform.api.player.PlatformPlayer;
+import ac.grim.grimac.platform.api.world.PlatformWorld;
 import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.utils.math.Location;
 import com.github.retrooper.packetevents.protocol.player.GameMode;
@@ -11,21 +12,38 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPl
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
+import java.lang.ref.Reference;
 import java.util.ArrayList;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BiConsumer;
+import java.util.function.Supplier;
 
 public class SpectateManager implements StartableInitable, ReloadableInitable {
 
-    private final Map<UUID, PreviousState> spectatingPlayers = new ConcurrentHashMap<>();
+    private final Map<UUID, SpectateSession> spectatingPlayers = new ConcurrentHashMap<>();
     private final Set<UUID> hiddenPlayers = ConcurrentHashMap.newKeySet();
     private final Set<String> allowedWorlds = ConcurrentHashMap.newKeySet();
 
     private boolean checkWorld = false;
+
+    private final BiConsumer<PlatformPlayer, Runnable> entityExecutor;
+
+    public SpectateManager() {
+        this((player, task) -> GrimAPI.INSTANCE.getScheduler().getEntityScheduler()
+                .run(player, GrimAPI.INSTANCE.getGrimPlugin(), task, null));
+    }
+
+    SpectateManager(BiConsumer<PlatformPlayer, Runnable> entityExecutor) {
+        this.entityExecutor = entityExecutor;
+    }
 
     @Override
     public void start() {
@@ -56,47 +74,141 @@ public class SpectateManager implements StartableInitable, ReloadableInitable {
                 && (!checkWorld || (receiver.platformPlayer != null && allowedWorlds.contains(receiver.platformPlayer.getWorld().getName()))); // hide if you are in a specific world
     }
 
-    public boolean enable(PlatformPlayer platformPlayer) {
-        if (spectatingPlayers.containsKey(platformPlayer.getUniqueId())) return false;
-        spectatingPlayers.put(platformPlayer.getUniqueId(), new PreviousState(platformPlayer.getGameMode(), platformPlayer.getLocation()));
-        return true;
+    public boolean enable(PlatformPlayer player) {
+        UUID uuid = player.getUniqueId();
+        SpectateSession current = spectatingPlayers.get(uuid);
+        if (current != null && (!current.disconnected || player.getGameMode() == GameMode.SPECTATOR)) {
+            return false;
+        }
+        // If another plugin changed the mode while offline, don't carry that stale state into a new session.
+        SpectateSession next = new SpectateSession(PreviousState.capture(player), false);
+        return current == null ? spectatingPlayers.putIfAbsent(uuid, next) == null
+                : spectatingPlayers.replace(uuid, current, next);
     }
 
     public void onLogin(UUID uuid) {
         hiddenPlayers.add(uuid);
     }
 
-    public void onQuit(UUID uuid) {
-        hiddenPlayers.remove(uuid);
-        handlePlayerStopSpectating(uuid);
+    public void onJoin(PlatformPlayer player) {
+        UUID uuid = player.getUniqueId();
+        SpectateSession session = spectatingPlayers.get(uuid);
+        if (session == null || !session.disconnected) return;
+
+        entityExecutor.accept(player, () -> {
+            if (isCurrent(player, uuid, session) && player.getGameMode() != GameMode.SPECTATOR) {
+                spectatingPlayers.remove(uuid, session);
+            }
+        });
     }
 
-    // only call this synchronously
-    public void disable(@NotNull PlatformPlayer platformPlayer, boolean teleportBack) {
-        PreviousState previousState = spectatingPlayers.get(platformPlayer.getUniqueId());
-        if (previousState != null) {
-            if (teleportBack && previousState.location.isWorldLoaded()) {
-                platformPlayer.teleportAsync(previousState.location).thenAccept(bool -> {
-                    if (bool) {
-                        onDisable(previousState, platformPlayer);
-                    } else {
-                        platformPlayer.sendMessage(Component.text("Teleport failed, please try again.", NamedTextColor.RED));
-                    }
-                });
-            } else {
-                onDisable(previousState, platformPlayer);
+    public void onQuit(UUID uuid) {
+        hiddenPlayers.remove(uuid);
+        // Keep only the snapshot until the next stop or mode change, for this server process.
+        // Replacing the session invalidates all callbacks scheduled for the old connection.
+        spectatingPlayers.computeIfPresent(uuid, (key, session) -> new SpectateSession(session.previous, true));
+    }
+
+    public void disable(@NotNull PlatformPlayer player, boolean teleportBack) {
+        UUID uuid = player.getUniqueId();
+        SpectateSession session = spectatingPlayers.get(uuid);
+        if (session == null) return;
+
+        entityExecutor.accept(player, () -> {
+            if (!canRestore(player, uuid, session) || !session.restoring.compareAndSet(false, true)) return;
+
+            PlatformWorld world;
+            try {
+                world = teleportBack ? session.previous.worldLookup.get() : null;
+                if (world != null && !world.isLoaded()) world = null;
+            } catch (RuntimeException exception) {
+                session.restoring.set(false);
+                throw exception;
             }
+            if (world == null) {
+                // A missing/unloaded world must not strand the player in spectator mode.
+                restoreGameMode(player, uuid, session);
+                return;
+            }
+
+            CompletableFuture<Boolean> teleport;
+            try {
+                teleport = player.teleportAsync(session.previous.locationIn(world));
+            } catch (RuntimeException exception) {
+                teleportFailed(player, session);
+                return;
+            } finally {
+                // Location uses a weak world reference; keep newly resolved wrappers alive during conversion.
+                Reference.reachabilityFence(world);
+            }
+            teleport.whenComplete((success, error) -> entityExecutor.accept(player, () -> {
+                if (!canRestore(player, uuid, session)) return;
+                if (error == null && Boolean.TRUE.equals(success)) {
+                    restoreGameMode(player, uuid, session);
+                } else {
+                    teleportFailed(player, session);
+                }
+            }));
+        });
+    }
+
+    private boolean isCurrent(PlatformPlayer player, UUID uuid, SpectateSession session) {
+        return spectatingPlayers.get(uuid) == session && player.isOnline();
+    }
+
+    private boolean canRestore(PlatformPlayer player, UUID uuid, SpectateSession session) {
+        if (!isCurrent(player, uuid, session)) return false;
+        if (player.getGameMode() != GameMode.SPECTATOR) {
+            spectatingPlayers.remove(uuid, session);
+            return false;
+        }
+        return true;
+    }
+
+    private void restoreGameMode(PlatformPlayer player, UUID uuid, SpectateSession session) {
+        try {
+            player.setGameMode(session.previous.gameMode);
+            if (session.previous.gameMode == GameMode.SPECTATOR || player.getGameMode() != GameMode.SPECTATOR) {
+                spectatingPlayers.remove(uuid, session);
+            } else {
+                player.sendMessage(Component.text("Could not restore your previous game mode, please try again.", NamedTextColor.RED));
+            }
+        } finally {
+            session.restoring.set(false);
         }
     }
 
-    private void onDisable(PreviousState previousState, PlatformPlayer platformPlayer) {
-        platformPlayer.setGameMode(previousState.gameMode);
-        handlePlayerStopSpectating(platformPlayer.getUniqueId());
+    private void teleportFailed(PlatformPlayer player, SpectateSession session) {
+        session.restoring.set(false);
+        player.sendMessage(Component.text("Teleport failed, please try again.", NamedTextColor.RED));
     }
 
     public void handlePlayerStopSpectating(UUID uuid) {
         spectatingPlayers.remove(uuid);
     }
 
-    private record PreviousState(GameMode gameMode, Location location) {}
+    private static final class SpectateSession {
+        private final PreviousState previous;
+        private final boolean disconnected;
+        private final AtomicBoolean restoring = new AtomicBoolean();
+
+        private SpectateSession(PreviousState previous, boolean disconnected) {
+            this.previous = previous;
+            this.disconnected = disconnected;
+        }
+    }
+
+    private record PreviousState(GameMode gameMode, Supplier<@Nullable PlatformWorld> worldLookup,
+                                 double x, double y, double z, float yaw, float pitch) {
+        private static PreviousState capture(PlatformPlayer player) {
+            Location location = player.getLocation();
+            PlatformWorld world = location.getWorld();
+            return new PreviousState(player.getGameMode(), world == null ? () -> null : world.createWorldLookup(),
+                    location.getX(), location.getY(), location.getZ(), location.getYaw(), location.getPitch());
+        }
+
+        private Location locationIn(PlatformWorld world) {
+            return new Location(world, x, y, z, yaw, pitch);
+        }
+    }
 }

@@ -11,8 +11,10 @@ import org.bukkit.Bukkit;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.UUID;
+import java.util.function.Supplier;
 
 public record BukkitPlatformWorld(@NotNull World bukkitWorld) implements PlatformWorld {
 
@@ -49,6 +51,16 @@ public record BukkitPlatformWorld(@NotNull World bukkitWorld) implements Platfor
     @Override
     public PlatformChunk getChunkAt(int currChunkX, int currChunkZ) {
         return new BukkitPlatformChunk(bukkitWorld.getChunkAt(currChunkX, currChunkZ));
+    }
+
+    @Override
+    public Supplier<@Nullable PlatformWorld> createWorldLookup() {
+        // This wrapper can disappear while Bukkit still has the world loaded.
+        UUID worldId = bukkitWorld.getUID();
+        return () -> {
+            World loaded = Bukkit.getWorld(worldId);
+            return loaded == null ? null : new BukkitPlatformWorld(loaded);
+        };
     }
 
     @Override
