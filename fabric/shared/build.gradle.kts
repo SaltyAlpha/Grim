@@ -31,6 +31,7 @@ dependencies {
     compileOnly(libs.grim.internal)
     compileOnly(libs.grim.internal.shims)
 
+    compileOnly(libs.netty)
     compileOnly(libs.packetevents.api)
 
     compileOnly(libs.fabric.loader)
@@ -42,4 +43,15 @@ dependencies {
     compileOnly("org.slf4j:slf4j-api:2.0.17")
     compileOnly("org.apache.logging.log4j:log4j-api:2.24.3")
     compileOnly(libs.jetbrains.annotations)
+
+    // Fabric can resolve a newer Adventure from another mod. Do not bundle this test-only version.
+    testImplementation(libs.packetevents.api)
+    testImplementation("net.kyori:adventure-text-minimessage:5.2.0")
+    testImplementation("com.google.code.gson:gson:2.10.1")
+    testImplementation("org.junit.jupiter:junit-jupiter:5.11.4")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+}
+
+tasks.test {
+    useJUnitPlatform()
 }

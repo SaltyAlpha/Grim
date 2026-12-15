@@ -11,6 +11,9 @@ tasks.named<ShadowJar>("shadowJar") {
         // ServiceLoader, so minimize() strips it and adventure's static init then throws
         // (ServiceConfigurationError) on enable. Keep the gson serializer's classes.
         exclude(dependency("net.kyori:adventure-text-serializer-gson:.*"))
+        // PacketEvents also bundles Gson's service-only compatibility bridge and its own
+        // JSON serializer provider. Minimize otherwise drops both, leaving broken descriptors.
+        exclude(dependency("com.github.retrooper:packetevents-api:.*"))
         // slf4j-jdk14's provider is reached only through ServiceLoader, so minimize()
         // drops it and the shaded slf4j goes back to printing that it found no providers.
         exclude(dependency("org.slf4j:slf4j-jdk14:.*"))
