@@ -152,7 +152,8 @@ public final class DataStoreLifecycle implements StartableInitable, StoppableIni
         applyConfiguredDatastore(false);
     }
 
-    private void applyConfiguredDatastore(boolean reloading) {
+    /** @return true only when the configured reload was rejected and the active datastore was retained */
+    private boolean applyConfiguredDatastore(boolean reloading) {
         Path dataFolder = plugin.getDataFolder().toPath();
         final DataStoreConfig next;
         try {
@@ -163,13 +164,13 @@ public final class DataStoreLifecycle implements StartableInitable, StoppableIni
             if (reloading && loaded) {
                 logger.log(Level.WARNING,
                         "[grim-datastore] database.yml rejected during reload - keeping the active datastore", e);
-                return;
+                return true;
             }
             if (reloading) close();
             logger.log(Level.SEVERE, "[grim-datastore] database.yml rejected - storage disabled", e);
             this.enabled = false;
             installLocalVerboseRegistry();
-            return;
+            return false;
         }
 
         // Config building only reads and validates settings. Leave the active
@@ -183,7 +184,7 @@ public final class DataStoreLifecycle implements StartableInitable, StoppableIni
             logger.info("[grim-datastore] disabled in database.yml - skipping storage init");
             this.enabled = false;
             installLocalVerboseRegistry();
-            return;
+            return false;
         }
 
         this.config = next;
@@ -202,6 +203,7 @@ public final class DataStoreLifecycle implements StartableInitable, StoppableIni
             this.enabled = false;
             installLocalVerboseRegistry();
         }
+        return false;
     }
 
     private boolean buildAndStart(Path dataFolder) throws Exception {
@@ -1059,6 +1061,11 @@ public final class DataStoreLifecycle implements StartableInitable, StoppableIni
 
     public synchronized void reload() {
         applyConfiguredDatastore(true);
+    }
+
+    /** @return whether the existing active datastore was retained after rejecting the new database settings */
+    public synchronized boolean reloadAndReportRetainedDatastore() {
+        return applyConfiguredDatastore(true);
     }
 
     private synchronized void close() {

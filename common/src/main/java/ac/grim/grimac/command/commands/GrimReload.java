@@ -1,6 +1,7 @@
 package ac.grim.grimac.command.commands;
 
 import ac.grim.grimac.GrimAPI;
+import ac.grim.grimac.GrimExternalAPI.ReloadOutcome;
 import ac.grim.grimac.command.BuildableCommand;
 import ac.grim.grimac.platform.api.manager.cloud.CloudPlatformCommandArguments;
 import ac.grim.grimac.platform.api.sender.Sender;
@@ -27,12 +28,17 @@ public class GrimReload implements BuildableCommand {
         // reload config
         sender.sendMessage(MessageUtil.getParsedComponent(sender, "reloading", "%prefix% &7Reloading config..."));
 
-        GrimAPI.INSTANCE.getExternalAPI().reloadAsync().exceptionally(throwable -> false)
-                .thenAccept(bool -> {
-                    Component message = bool
+        GrimAPI.INSTANCE.getExternalAPI().reloadForCommandAsync()
+                .exceptionally(throwable -> new ReloadOutcome(false, false))
+                .thenAccept(result -> {
+                    Component message = result.successful()
                             ? MessageUtil.getParsedComponent(sender, "reloaded", "%prefix% &fConfig has been reloaded.")
                             : MessageUtil.getParsedComponent(sender, "reload-failed", "%prefix% &cFailed to reload config.");
                     sender.sendMessage(message);
+                    if (result.retainedPreviousDatastore()) {
+                        sender.sendMessage(MessageUtil.getParsedComponent(sender, "reload-datastore-retained",
+                                "%prefix% &eDatabase settings in database.yml were rejected. The previous datastore is still active."));
+                    }
                 });
     }
 }
