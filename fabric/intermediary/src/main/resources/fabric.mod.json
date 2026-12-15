@@ -47,8 +47,10 @@
     "fabric-lifecycle-events-v1": "*",
     "packetevents": "*"
   },
+  "suggests": {
+    "cloud": "*"
+  },
   "recommends": {
-    "cloud": "*",
     "fabric-permissions-api-v0": "*",
     "luckperms": "*"
   }

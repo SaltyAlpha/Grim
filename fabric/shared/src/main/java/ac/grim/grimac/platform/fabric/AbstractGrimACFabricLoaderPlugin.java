@@ -156,12 +156,20 @@ public abstract class AbstractGrimACFabricLoaderPlugin<
     }
 
     protected CommandService createPlatformCommandService() {
+        // Keep Cloud types out of the platform loader's verifier path. This
+        // class is only linked when createCommandService tries the optional integration.
+        return CloudCommands.create(commandArguments);
+    }
+
+    private static final class CloudCommands {
         @SuppressWarnings({"rawtypes", "unchecked"})
-        CommandManager<@NotNull Sender> manager = new FabricServerCommandManager(
-                ExecutionCoordinator.simpleCoordinator(),
-                SenderMapper.identity()
-        );
-        return new CloudCommandService(() -> manager, commandArguments.get());
+        static CommandService create(LazyHolder<? extends CloudPlatformCommandArguments> arguments) {
+            CommandManager<@NotNull Sender> manager = new FabricServerCommandManager(
+                    ExecutionCoordinator.simpleCoordinator(),
+                    SenderMapper.identity()
+            );
+            return new CloudCommandService(() -> manager, arguments.get());
+        }
     }
 
     public abstract ServerVersion getNativeVersion();
