@@ -11,7 +11,7 @@ make the process go more smoothly.*
   - Any changes must be compatible with
   the [supported environments](https://github.com/GrimAnticheat/Grim/wiki/Supported-environments) (Spigot, Paper, Folia, Fabric, etc.)
   - The plugin must be compatible with minecraft versions 1.8 and higher. Exempting checks from specific versions is acceptable.
-  - The plugin must be able to run on Java 17 or higher. Changes that don't support Java 17 at runtime will not be accepted.
+  - Keep Java 17 runtime compatibility in modules that target Java 17. Minecraft 26.1.2–26.2 on Fabric requires Java 25; see the runtime requirements in the [README](README.md).
 
 - **Non-acceptable pull requests**
   - Heuristic-based checks will not be accepted; however, basic rate limiting such as blocking attacks based on CPS is acceptable.
@@ -32,7 +32,7 @@ make the process go more smoothly.*
 ### Development Notes
 
 - GrimAC is built using [Gradle](https://gradle.org/) kotlin scripts.
-- Java 21 is currently required to build the project. A minimum of Java 17 is required to run it.
+- A full build uses JDK 21 and JDK 25 toolchains. Run the wrapper with JDK 25 to match CI. See the [build instructions](README.md#compiling-from-source) for toolchain setup.
 
 ### Questions & Support
 
