@@ -19,7 +19,13 @@ group = "ac.grim.grimac"
 version = VersionUtil.computeVersion(project, baseVersion)
 description = "Libre simulation anticheat designed for 26.2 with 1.8–26.2 support, powered by PacketEvents 2.0."
 
-ext["timestamp"] = System.currentTimeMillis().toString()
+val timestamp = providers.environmentVariable("SOURCE_DATE_EPOCH").orNull?.let { value ->
+    val seconds = value.toLongOrNull()
+        ?.takeIf { it in 0L..(Long.MAX_VALUE / 1000L) && value.all { digit -> digit in '0'..'9' } }
+        ?: throw GradleException("SOURCE_DATE_EPOCH must be a non-negative Unix timestamp in whole seconds that fits in milliseconds.")
+    seconds * 1000L
+} ?: System.currentTimeMillis()
+ext["timestamp"] = timestamp.toString()
 ext["git_branch"] = VersionUtil.getGitBranch(project, true) ?: "unknown"
 ext["git_commit"] = VersionUtil.getGitCommitHash(project, true)
 ext["git_org"] = System.getenv("GRIM_GIT_ORG") ?: VersionUtil.getGitUser(project)

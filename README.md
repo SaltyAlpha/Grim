@@ -74,6 +74,9 @@ available. Otherwise, install both JDKs locally and make them
 3. `./gradlew build`
 4. The final jars will compile into the `<platform>/build/libs` folders
 
+Set [`SOURCE_DATE_EPOCH`](https://reproducible-builds.org/specs/source-date-epoch/) to a fixed Unix timestamp in
+seconds to keep the embedded build timestamp reproducible. When unset, builds record their current time.
+
 ## Grim Supremacy
 
 What makes Grim stand out against other anticheats?
