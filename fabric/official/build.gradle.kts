@@ -85,9 +85,25 @@ allprojects {
             includeModule("org.geysermc", "geyser-parent")
         }
 
-        // Minecraft ships this Mojang-specific LWJGL fork outside Maven Central.
-        exclusive("https://libraries.minecraft.net") {
-            includeVersionByRegex("org[.]lwjgl", "lwjgl-freetype", ".*-mojang-.*")
+        // Loom 1.15 installs a MavenCentralLWJGL exclusive repository when
+        // upgrading LWJGL. Register that repository first, with a second
+        // source only for Mojang's custom FreeType artifact.
+        val centralLwjgl = mavenCentral {
+            name = "MavenCentralLWJGL"
+            content {
+                includeGroup("org.lwjgl")
+                excludeVersionByRegex("org[.]lwjgl", "lwjgl-freetype", ".*-mojang-.*")
+            }
+        }
+        val mojangLwjgl = maven("https://libraries.minecraft.net") {
+            name = "MojangLWJGL"
+            content {
+                includeVersionByRegex("org[.]lwjgl", "lwjgl-freetype", ".*-mojang-.*")
+            }
+        }
+        exclusiveContent {
+            forRepositories(centralLwjgl, mojangLwjgl)
+            filter { includeGroup("org.lwjgl") }
         }
 
         mavenCentral()
