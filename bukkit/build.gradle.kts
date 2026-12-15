@@ -1,5 +1,6 @@
 import net.minecrell.pluginyml.bukkit.BukkitPluginDescription.Permission
 import versioning.BuildConfig
+import java.util.jar.JarFile
 
 plugins {
     `maven-publish`
@@ -215,4 +216,33 @@ tasks {
             attributes["paperweight-mappings-namespace"] = "mojang"
         }
     }
+}
+
+// A compile or unit test cannot catch services that Shadow removes from the final plugin.
+val verifyShadedServices by tasks.registering {
+    group = "verification"
+    description = "Check that the packaged plugin contains the providers it advertises."
+    val pluginJar = tasks.shadowJar.flatMap { it.archiveFile }
+    inputs.file(pluginJar)
+    doLast {
+        JarFile(pluginJar.get().asFile).use { jar ->
+            val descriptors = jar.entries().asSequence()
+                .filter { !it.isDirectory && it.name.startsWith("META-INF/services/") }
+            for (descriptor in descriptors) {
+                jar.getInputStream(descriptor).bufferedReader().useLines { lines ->
+                    for (line in lines) {
+                        val provider = line.substringBefore('#').trim()
+                        if (provider.isEmpty()) continue
+                        check(jar.getJarEntry(provider.replace('.', '/') + ".class") != null) {
+                            "${descriptor.name} names a missing provider: $provider"
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+tasks.check {
+    dependsOn(verifyShadedServices)
 }
