@@ -52,13 +52,16 @@ import org.incendo.cloud.brigadier.CloudBrigadierManager;
 import org.incendo.cloud.bukkit.CloudBukkitCapabilities;
 import org.incendo.cloud.execution.ExecutionCoordinator;
 import org.incendo.cloud.paper.LegacyPaperCommandManager;
+import org.jetbrains.annotations.Nullable;
 
 public final class GrimACBukkitLoaderPlugin extends JavaPlugin implements PlatformLoader {
     public static GrimACBukkitLoaderPlugin LOADER;
 
     private final LazyHolder<PlatformScheduler> scheduler = LazyHolder.simple(this::createScheduler);
     private final LazyHolder<PacketEventsAPI<?>> packetEvents = LazyHolder.simple(() -> SpigotPacketEventsBuilder.build(this));
-    private final LazyHolder<BukkitSenderFactory> senderFactory = LazyHolder.simple(BukkitSenderFactory::new);
+    private @Nullable BukkitSenderFactory initializedSenderFactory;
+    private final LazyHolder<BukkitSenderFactory> senderFactory = LazyHolder.simple(
+            () -> initializedSenderFactory = new BukkitSenderFactory());
     private final LazyHolder<ItemResetHandler> itemResetHandler = LazyHolder.simple(BukkitItemResetHandler::new);
     private final LazyHolder<CommandService> commandService = LazyHolder.simple(this::createCommandService);
     private final CloudPlatformCommandArguments commandArguments = new BukkitCloudPlatformCommandArguments();
@@ -99,12 +102,17 @@ public final class GrimACBukkitLoaderPlugin extends JavaPlugin implements Platfo
 
     @Override
     public void onEnable() {
+        if (initializedSenderFactory != null) initializedSenderFactory.reopen();
         GrimAPI.INSTANCE.start();
     }
 
     @Override
     public void onDisable() {
-        GrimAPI.INSTANCE.stop();
+        try {
+            GrimAPI.INSTANCE.stop();
+        } finally {
+            if (initializedSenderFactory != null) initializedSenderFactory.close();
+        }
     }
 
     @Override
