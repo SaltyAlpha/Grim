@@ -237,7 +237,7 @@ public class GrimPlayer implements GrimUser {
     public int minAttackSlow;
     public int maxAttackSlow;
     public @MonotonicNonNull GameMode gamemode;
-    public @MonotonicNonNull DimensionType dimensionType;
+    public @Nullable DimensionType dimensionType;
     public @Nullable String worldName;
     public @MonotonicNonNull Vector3d bedPosition;
     public long lastBlockPlaceUseItem;
