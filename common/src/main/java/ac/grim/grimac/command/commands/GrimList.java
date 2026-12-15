@@ -50,15 +50,21 @@ public class GrimList implements BuildableCommand {
         }
     }
 
-    private Component playerComponent(String name, UUID uuid, boolean online, boolean exempt) {
-        return Component.text(name)
-                .color(exempt ? (online ? NamedTextColor.GRAY : NamedTextColor.DARK_GRAY)
-                        : (online ? NamedTextColor.WHITE : NamedTextColor.RED))
+    static Component playerComponent(String name, UUID uuid, boolean online, boolean exempt, boolean registered) {
+        NamedTextColor color;
+        if (!registered) {
+            color = NamedTextColor.LIGHT_PURPLE;
+        } else if (exempt) {
+            color = online ? NamedTextColor.GRAY : NamedTextColor.DARK_GRAY;
+        } else {
+            color = online ? NamedTextColor.WHITE : NamedTextColor.RED;
+        }
+        return Component.text(name, color)
                 .clickEvent(ClickEvent.copyToClipboard(name))
-                .hoverEvent(HoverEvent.showText(playerHoverComponent(uuid, online, exempt, true)));
+                .hoverEvent(HoverEvent.showText(playerHoverComponent(uuid, online, exempt, registered)));
     }
 
-    private Component playerHoverComponent(UUID uuid, boolean online, boolean exempt, boolean registered) {
+    private static Component playerHoverComponent(UUID uuid, boolean online, boolean exempt, boolean registered) {
         var builder = Component.text();
         builder.append(Component.text()
                 .append(Component.text("UUID: ").color(NamedTextColor.GRAY))
@@ -99,7 +105,7 @@ public class GrimList implements BuildableCommand {
             if (platformPlayer != null) unregisteredPlayers.remove(platformPlayer);
             boolean online = platformPlayer != null && platformPlayer.isOnline();
             boolean exempt = !GrimAPI.INSTANCE.getPlayerDataManager().shouldCheck(entry.user);
-            builder.append(playerComponent(entry.getName(), entry.getUniqueId(), online, exempt));
+            builder.append(playerComponent(entry.getName(), entry.getUniqueId(), online, exempt, true));
         }
         //
         for (PlatformPlayer platformPlayer : unregisteredPlayers) {
@@ -108,10 +114,8 @@ public class GrimList implements BuildableCommand {
             } else {
                 after = true;
             }
-            builder.append(Component.text(platformPlayer.getName()).color(NamedTextColor.LIGHT_PURPLE)
-                    .clickEvent(ClickEvent.suggestCommand(platformPlayer.getName()))
-                    .hoverEvent(HoverEvent.showText(playerHoverComponent(platformPlayer.getUniqueId(), platformPlayer.isOnline(), false, false)))
-            );
+            builder.append(playerComponent(platformPlayer.getName(), platformPlayer.getUniqueId(),
+                    platformPlayer.isOnline(), false, false));
         }
         // close and send
         builder.append(Component.text("]", NamedTextColor.GRAY));
