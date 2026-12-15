@@ -21,7 +21,7 @@ public final class ConfigPatcher {
             "on", "On", "ON", "off", "Off", "OFF",
             "null", "Null", "NULL", "~"
     ));
-    private static final String YAML_SPECIAL_CHARS = ":{}[]#|>&*!%@`'\",-?!^$";
+    private static final String YAML_SPECIAL_CHARS = ":{}[]#|>&*!%@`'\",-?!^$\r\n\t\u0085\u2028\u2029";
 
     public ConfigPatcher(File configFile) throws IOException {
         this.file = configFile;
@@ -164,11 +164,17 @@ public final class ConfigPatcher {
             }
         }
         if (needsQuotes) {
-            // Double-quoted YAML scalars interpret backslash escapes, so a
-            // raw `\d` from a regex round-trips as an "unknown escape"
-            // parser error. Escape `\` first so the `\` we inject ahead of
-            // any embedded `"` doesn't get re-doubled by the second pass.
-            return "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
+            // Keep each patched value on one physical line. YAML otherwise
+            // folds line breaks or treats unindented continuations as syntax.
+            // Escape the original backslashes before inserting YAML escapes.
+            return "\"" + s.replace("\\", "\\\\")
+                    .replace("\"", "\\\"")
+                    .replace("\r", "\\r")
+                    .replace("\n", "\\n")
+                    .replace("\t", "\\t")
+                    .replace("\u0085", "\\N")
+                    .replace("\u2028", "\\L")
+                    .replace("\u2029", "\\P") + "\"";
         }
         return s;
     }
