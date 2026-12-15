@@ -83,29 +83,34 @@ public class GrimHistory implements BuildableCommand {
         SuggestionProvider<Sender> violationPageSuggestions = violationPageSuggestions();
         SuggestionProvider<Sender> targetSuggestions = targetSuggestions(arguments);
 
-        commandManager.command(
-                commandManager.commandBuilder("grim", "grimac")
-                        .literal("history", "hist")
-                        .literal("repair")
-                        .literal("check-ids")
-                        .permission("grim.history.repair")
-                        .handler(this::handleRepairCheckIds)
-        );
+        // A Cloud subcommand alias can lose its children in Paper's native Brigadier tree.
+        // Register each spelling as a literal, sharing the same handlers and permissions.
+        for (String historyLiteral : List.of("history", "hist")) {
+            commandManager.command(
+                    commandManager.commandBuilder("grim", "grimac")
+                            .literal(historyLiteral)
+                            .literal("repair")
+                            .literal("check-ids")
+                            .permission("grim.history.repair")
+                            .handler(this::handleRepairCheckIds)
+            );
 
-        // Bare + 'player'-prefixed forms; the prefix is the escape hatch
-        // for players whose name collides with a sibling literal at the
-        // same tree depth (today: 'repair', 'player').
-        registerHistoryViewBranches(commandManager, false,
-                targetSuggestions, listPageNumberSuggestions,
-                sessionOrdinalSuggestions, violationPageSuggestions);
-        registerHistoryViewBranches(commandManager, true,
-                targetSuggestions, listPageNumberSuggestions,
-                sessionOrdinalSuggestions, violationPageSuggestions);
+            // Bare + 'player'-prefixed forms; the prefix is the escape hatch
+            // for players whose name collides with a sibling literal at the
+            // same tree depth (today: 'repair', 'player').
+            registerHistoryViewBranches(commandManager, historyLiteral, false,
+                    targetSuggestions, listPageNumberSuggestions,
+                    sessionOrdinalSuggestions, violationPageSuggestions);
+            registerHistoryViewBranches(commandManager, historyLiteral, true,
+                    targetSuggestions, listPageNumberSuggestions,
+                    sessionOrdinalSuggestions, violationPageSuggestions);
+        }
     }
 
     /** Registers the bare or {@code player}-prefixed view branches. */
     private void registerHistoryViewBranches(
             CommandManager<Sender> commandManager,
+            String historyLiteral,
             boolean withPlayerLiteral,
             SuggestionProvider<Sender> targetSuggestions,
             SuggestionProvider<Sender> listPageNumberSuggestions,
@@ -114,7 +119,7 @@ public class GrimHistory implements BuildableCommand {
         // Fresh builder per branch — reusing one cross-pollinates siblings.
         java.util.function.Supplier<Command.Builder<Sender>> base = () -> {
             Command.Builder<Sender> b = commandManager.commandBuilder("grim", "grimac")
-                    .literal("history", "hist")
+                    .literal(historyLiteral)
                     .permission("grim.history");
             if (withPlayerLiteral) b = b.literal("player");
             // Allow a quoted single argument for offline names like "*_Easy".

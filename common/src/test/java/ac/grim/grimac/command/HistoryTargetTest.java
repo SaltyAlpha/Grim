@@ -86,12 +86,28 @@ class HistoryTargetTest {
     }
 
     @Test
+    void bothSpellingsHaveIndependentLiteralBranchesForNativeBrigadier() {
+        // Cloud's own parser accepts a subcommand alias even when Paper does not expose
+        // its argument children. Each spelling needs a complete, native command path.
+        for (String literal : List.of("history", "hist")) {
+            var commands = manager.commands().stream()
+                    .filter(command -> command.components().get(1).name().equals(literal)).toList();
+            assertTrue(commands.stream().anyMatch(command -> command.commandPermission()
+                    .permissionString().equals("grim.history") && command.components().get(2).name().equals("player")));
+            assertTrue(commands.stream().anyMatch(command -> command.commandPermission()
+                    .permissionString().equals("grim.history.repair") && command.components().get(2).name().equals("repair")));
+        }
+    }
+
+    @Test
     void historyPermissionDoesNotGrantRepair() {
         allowRepair = false;
         assertEquals("repair", parse("grim history player repair", "grim.history").get("target"));
-        CompletionException denial = assertThrows(CompletionException.class,
-                () -> parse("grim history repair check-ids", "grim.history.repair"));
-        assertInstanceOf(NoPermissionException.class, denial.getCause());
+        for (String literal : List.of("history", "hist")) {
+            CompletionException denial = assertThrows(CompletionException.class,
+                    () -> parse("grim " + literal + " repair check-ids", "grim.history.repair"));
+            assertInstanceOf(NoPermissionException.class, denial.getCause());
+        }
     }
 
     @Test
