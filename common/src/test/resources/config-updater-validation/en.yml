@@ -1,0 +1,5 @@
+config-version: 2
+config-flavor: V2
+headline: Default headline
+# New default documentation
+additional: New key

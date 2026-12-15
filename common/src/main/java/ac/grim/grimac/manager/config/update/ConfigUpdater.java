@@ -4,6 +4,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.yaml.snakeyaml.Yaml;
 
+import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
@@ -252,17 +253,20 @@ public final class ConfigUpdater {
         }
 
         String resolvedResource = resolveBundledDefaultPath(spec, langCode);
+        byte[] defaults;
         try (InputStream defaultStream = openResource(resolvedResource)) {
-            Files.copy(defaultStream, configFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            defaults = defaultStream.readAllBytes();
         }
 
-        Map<String, Object> newData = readYaml(configFile.toPath());
+        // Do not replace a working operator file with an invalid bundled default.
+        Map<String, Object> newData = parseYaml(defaults);
         if (newData == null) {
             String warning = "bundled default " + resolvedResource
-                    + " is unparseable; backup at " + backup;
+                    + " is unparseable; " + configFile.getName() + " left unchanged; backup at " + backup;
             logger.log(Level.SEVERE, "[grim-config-updater] " + warning);
             return new Result(false, oldVersion, spec.latestVersion, warning);
         }
+        Files.copy(new ByteArrayInputStream(defaults), configFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
 
         WriteLog ownLog = WriteLog.active();
         YamlMap inputView = new YamlMapImpl(oldData, WriteLog.noop());
@@ -352,10 +356,17 @@ public final class ConfigUpdater {
         patcher.save();
     }
 
-    @SuppressWarnings("unchecked")
     private static @Nullable Map<String, Object> readYaml(Path file) {
         try {
-            byte[] bytes = Files.readAllBytes(file);
+            return parseYaml(Files.readAllBytes(file));
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static @Nullable Map<String, Object> parseYaml(byte[] bytes) {
+        try {
             if (bytes.length == 0) return null;
             Object loaded = new Yaml().load(new String(bytes, StandardCharsets.UTF_8));
             if (loaded instanceof Map) return (Map<String, Object>) loaded;
