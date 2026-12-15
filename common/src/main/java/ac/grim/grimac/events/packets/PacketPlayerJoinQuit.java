@@ -119,20 +119,20 @@ public class PacketPlayerJoinQuit extends PacketListenerAbstract {
         }
 
         // No persisted state visible yet (no row for this player, OR the
-        // prefetch hasn't completed). Fall back to the permission-default
-        // policy and persist the choice so it sticks. NOOP store treats both
-        // applyPermissionDefault calls as silent no-ops.
+        // prefetch hasn't completed). Keep login non-blocking, but don't
+        // overwrite a stored preference with this provisional default.
         boolean enableOnJoin = platformPlayer.hasPermission(permEnableOnJoin);
         boolean silent = platformPlayer.hasPermission(permSilentJoin);
-        if (enableOnJoin) {
-            toggle.accept(platformPlayer, silent);
-            toggles.applyPermissionDefault(uuid, key, true);
-        } else {
-            // Persist the negative decision too — without this, an admin who
-            // grants enable-on-join later would silently flip the toggle on
-            // for staff who'd already implicitly chosen "off" on prior joins.
-            toggles.applyPermissionDefault(uuid, key, false);
-        }
+        if (enableOnJoin) toggle.accept(platformPlayer, silent);
+        toggles.applyPermissionDefault(uuid, key, enableOnJoin);
+        toggles.restoreLateValue(uuid, key, task -> GrimAPI.INSTANCE.getScheduler().getEntityScheduler()
+                        .run(platformPlayer, GrimAPI.INSTANCE.getGrimPlugin(), task, null),
+                value -> {
+                    if (platformPlayer.isOnline() && platformPlayer.hasPermission(permTogglePath)
+                            && GrimAPI.INSTANCE.getDataStoreLifecycle().playerToggleStore() == toggles) {
+                        applySilent.accept(platformPlayer, value);
+                    }
+                });
     }
 
     @Override

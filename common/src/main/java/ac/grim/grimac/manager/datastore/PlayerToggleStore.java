@@ -5,6 +5,8 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.UUID;
+import java.util.concurrent.Executor;
+import java.util.function.Consumer;
 
 /**
  * Persistence facade for the per-player toggle state behind {@code /grim alerts},
@@ -41,12 +43,18 @@ public interface PlayerToggleStore {
 
     /**
      * Apply a permission-default value to the slot. No-op if anything else has
-     * already settled the slot. Persists the chosen value when applied (one-shot
-     * at login, no risk of spam) so subsequent logins see this as the persisted
-     * choice — turning the permission into a one-time onboarding policy rather
-     * than a recurring override.
+     * already settled the slot. Persist the default only when a successful
+     * read confirmed a missing row; a failed read is not proof of absence.
      */
     void applyPermissionDefault(@NotNull UUID uuid, @NotNull String key, boolean value);
+
+    /**
+     * Register after using the login fallback. If an outstanding read supplies
+     * a stored choice, silently reconcile on the entity thread, unless a newer
+     * command or a disconnect has already superseded it.
+     */
+    default void restoreLateValue(@NotNull UUID uuid, @NotNull String key,
+                                  @NotNull Executor entityExecutor, @NotNull Consumer<Boolean> restore) {}
 
     /**
      * Apply a user-driven toggle. Stomps any prior source unconditionally; the
