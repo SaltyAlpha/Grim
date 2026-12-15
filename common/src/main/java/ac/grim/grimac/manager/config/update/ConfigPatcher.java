@@ -97,15 +97,11 @@ public final class ConfigPatcher {
         int blockStartLine = -1, blockEndLine = keyPosition.lineIndex + 1, listIndent = -1;
         for (int i = keyPosition.lineIndex + 1; i < lines.size(); i++) {
             String line = lines.get(i);
-            if (line.trim().isEmpty() || line.trim().startsWith("#")) {
-                if (blockStartLine != -1) blockEndLine = i + 1; // Include comments/blank lines within the block
-                continue;
-            }
+            // Stop the replacement at the last list item, not at the next key:
+            // a comment after the final item may document the following setting.
+            if (line.trim().isEmpty() || line.trim().startsWith("#")) continue;
             int currentIndent = getIndentation(line);
-            if (currentIndent <= keyPosition.indent) {
-                blockEndLine = i;
-                break;
-            }
+            if (currentIndent <= keyPosition.indent) break;
             if (line.trim().startsWith("-")) {
                 if (blockStartLine == -1) {
                     blockStartLine = i;
@@ -119,18 +115,22 @@ public final class ConfigPatcher {
             blockEndLine = blockStartLine;
             listIndent = keyPosition.indent + 2;
         }
-        String newBlock = generateListBlock(newList, listIndent);
         if (blockEndLine > blockStartLine) {
             lines.subList(blockStartLine, blockEndLine).clear();
         }
-        if (!newBlock.isEmpty()) {
+        if (newList.isEmpty()) {
+            // A bare YAML key is null. Keep an explicit empty list before any inline comment.
+            String key = lines.get(keyPosition.lineIndex);
+            int afterColon = key.indexOf(':') + 1;
+            lines.set(keyPosition.lineIndex, key.substring(0, afterColon) + " []" + key.substring(afterColon));
+        } else {
+            String newBlock = generateListBlock(newList, listIndent);
             lines.addAll(blockStartLine, Arrays.asList(newBlock.split("\r?\n")));
         }
     }
 
     // ... (generateListBlock, formatValue, getIndentation, save, NodePosition are unchanged from previous correct version) ...
     private String generateListBlock(List<?> list, int indentation) {
-        if (list.isEmpty()) return "";
         StringBuilder block = new StringBuilder();
         String indentStr = " ".repeat(indentation);
         for (int i = 0; i < list.size(); i++) {
