@@ -58,6 +58,10 @@ disable-pong-cancelling: false
 # Dit forceert het gebruik van een "NoOp" (No Operation) handler tenzij er een aangepaste via de API wordt geleverd.
 disable-default-resync-handler: false
 
+# Alleen Fabric: gebruik Polymer om aangepaste blokken bij het synchroniseren te vertalen.
+# Is de netwerkfunctie van Polymer uitgeschakeld? Stel dit dan in op false en herlaad Grim.
+polymer-hook: true
+
 # Moet het dubbele bewegingspakket worden geannuleerd?
 # Mojang heeft dit probleem opgelost in 1.21. Dit was hun poging om de "bucket desync" op te lossen. https://bugs.mojang.com/browse/MC-12363
 # Deze instelling geldt alleen voor 1.17-1.20.5 clients op 1.8 servers

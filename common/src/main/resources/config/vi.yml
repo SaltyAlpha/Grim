@@ -79,6 +79,10 @@ disable-pong-cancelling: false
 # Khi đó Grim sẽ dùng handler "NoOp" nếu API không cung cấp handler tùy chỉnh.
 disable-default-resync-handler: false
 
+# Chỉ dành cho Fabric: dùng Polymer để chuyển đổi khối tùy chỉnh khi đồng bộ lại.
+# Nếu đã tắt tính năng mạng của Polymer, hãy đặt thành false và tải lại Grim.
+polymer-hook: true
+
 # Có hủy duplicate movement packet không?
 # Mojang đã sửa lỗi này trong 1.21.
 # Đây từng là cách Mojang xử lý "bucket desync": https://bugs.mojang.com/browse/MC-12363

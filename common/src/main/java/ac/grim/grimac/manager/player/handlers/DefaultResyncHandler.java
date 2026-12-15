@@ -119,7 +119,8 @@ public record DefaultResyncHandler(GrimPlayer player) implements ResyncHandler {
                 return;
             if (!world.isChunkLoaded(chunkX, chunkZ)) return; // Don't load chunks sync
 
-            final int blockId = world.getChunkAt(chunkX, chunkZ).getBlockID(x & 15, y, z & 15);
+            final int rawId = world.getChunkAt(chunkX, chunkZ).getBlockID(x & 15, y, z & 15);
+            final int blockId = player.platformPlayer.getBlockTranslator().translate(rawId);
 
             player.runSafely(() -> {
                 player.user.sendPacket(new WrapperPlayServerBlockChange(new Vector3i(x, y, z), blockId));

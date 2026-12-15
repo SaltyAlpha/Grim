@@ -1,5 +1,6 @@
 package ac.grim.grimac.platform.fabric.player;
 
+import ac.grim.grimac.GrimAPI;
 import ac.grim.grimac.platform.api.entity.GrimEntity;
 import ac.grim.grimac.platform.api.player.BlockTranslator;
 import ac.grim.grimac.platform.api.player.PlatformInventory;
@@ -19,7 +20,7 @@ import org.jetbrains.annotations.Nullable;
 public abstract class AbstractFabricPlatformPlayer<T> extends AbstractFabricGrimEntity<T> implements PlatformPlayer {
     protected final AbstractFabricPlatformInventory inventory;
     private final @Nullable User user;
-    private final BlockTranslator blockTranslator;
+    private @Nullable BlockTranslator blockTranslator;
 
     public AbstractFabricPlatformPlayer(T player) {
         super(player);
@@ -30,7 +31,6 @@ public abstract class AbstractFabricPlatformPlayer<T> extends AbstractFabricGrim
         } else {
             this.user = null;
         }
-        this.blockTranslator = FabricPlatformServices.createBlockTranslator(player);
     }
 
     protected T serverPlayer() {
@@ -123,7 +123,16 @@ public abstract class AbstractFabricPlatformPlayer<T> extends AbstractFabricGrim
     }
 
     @Override
-    public BlockTranslator getBlockTranslator() {
+    public synchronized BlockTranslator getBlockTranslator() {
+        // Both Fabric variants share this path. Do not initialize the optional
+        // Polymer hook while it is disabled, including after a config reload.
+        if (!GrimAPI.INSTANCE.getConfigManager().isPolymerHook()) {
+            blockTranslator = null;
+            return BlockTranslator.IDENTITY;
+        }
+        if (blockTranslator == null) {
+            blockTranslator = FabricPlatformServices.createBlockTranslator(serverPlayer());
+        }
         return blockTranslator;
     }
 
@@ -142,8 +151,10 @@ public abstract class AbstractFabricPlatformPlayer<T> extends AbstractFabricGrim
 
     @SuppressWarnings("unchecked")
     @Override
-    public void replaceNativePlayer(Object nativePlayerObject) {
+    public synchronized void replaceNativePlayer(Object nativePlayerObject) {
         setNativeEntity((T) nativePlayerObject);
+        // The Polymer context belongs to the old native player.
+        blockTranslator = null;
     }
 
     @Override

@@ -58,6 +58,10 @@ disable-pong-cancelling: false
 # Acest lucru forțează utilizarea unui handler "NoOp" (Fără Operațiune), cu excepția cazului în care unul personalizat este furnizat prin API.
 disable-default-resync-handler: false
 
+# Doar Fabric: folosește Polymer pentru a traduce blocurile personalizate la resincronizare.
+# Dacă funcția de rețea din Polymer este dezactivată, setează false și reîncarcă Grim.
+polymer-hook: true
+
 # Ar trebui să fie anulat pachetul de mișcare duplicat?
 # Mojang a reparat această problemă în 1.21. A fost încercarea lor de a rezolva „bucket desync”. https://bugs.mojang.com/browse/MC-12363
 # Această setare se aplică doar clienților 1.17-1.20.5 pe servere 1.8.
