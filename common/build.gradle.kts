@@ -79,7 +79,10 @@ dependencies {
         isTransitive = false // messes with guava otherwise
     }
 
-    compileOnly(libs.floodgate.api)
+    // Floodgate is provided by the platform; only compile against its API jar.
+    compileOnly(libs.floodgate.api) {
+        isTransitive = false
+    }
     compileOnly(libs.viaversion)
     compileOnly(libs.viabackwards)
     compileOnly(libs.netty)
