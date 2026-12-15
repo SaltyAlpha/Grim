@@ -22,6 +22,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.function.Consumer;
 
 public class GrimLog implements BuildableCommand {
+    /** The success callback receives the raw URL, before placeholders are rendered. */
     public static void sendLogAsync(Sender sender, String log, Consumer<String> consumer, String type) {
         String success = GrimAPI.INSTANCE.getConfigManager().getConfig().getStringElse("upload-log", "%prefix% &fUploaded debug to: %url%");
         String failure = GrimAPI.INSTANCE.getConfigManager().getConfig().getStringElse("upload-log-upload-failure", "%prefix% &cSomething went wrong while uploading this log, see console for more information.");
@@ -56,8 +57,7 @@ public class GrimLog implements BuildableCommand {
             final int response = urlConn.getResponseCode();
             if (response == HttpURLConnection.HTTP_CREATED) {
                 String responseURL = urlConn.getHeaderField("Location");
-                String message = success.replace("%url%", CommonGrimArguments.PASTE_URL.value() + responseURL);
-                consumer.accept(message);
+                String message = formatUploadSuccess(success, CommonGrimArguments.PASTE_URL.value() + responseURL, consumer);
                 message = MessageUtil.replacePlaceholders(sender, message);
                 sender.sendMessage(MessageUtil.miniMessage(message));
             } else {
@@ -68,6 +68,12 @@ public class GrimLog implements BuildableCommand {
         } finally {
             urlConn.disconnect();
         }
+    }
+
+    static String formatUploadSuccess(String template, String url, Consumer<String> onUploaded) {
+        // The dump cache needs the URL, not a sender- or template-specific message.
+        onUploaded.accept(url);
+        return template.replace("%url%", url);
     }
 
     @Override

@@ -27,7 +27,7 @@ public class GrimDump implements BuildableCommand {
     private static final boolean PAPER = ReflectionUtils.hasClass("com.destroystokyo.paper.PaperConfig")
             || ReflectionUtils.hasClass("io.papermc.paper.configuration.Configuration");
     private final Gson gson = new GsonBuilder().setPrettyPrinting().create();
-    private String link = null; // these links should not expire for a while
+    private volatile String link; // these links should not expire for a while
 
     @Override
     public void register(CommandManager<Sender> commandManager, CloudPlatformCommandArguments arguments) {
@@ -42,14 +42,16 @@ public class GrimDump implements BuildableCommand {
     private void handleDump(@NotNull CommandContext<Sender> context) {
         Sender sender = context.sender();
 
-        if (link != null) {
-            sender.sendMessage(MessageUtil.miniMessage(GrimAPI.INSTANCE.getConfigManager().getConfig()
+        String cachedLink = link;
+        if (cachedLink != null) {
+            String message = GrimAPI.INSTANCE.getConfigManager().getConfig()
                     .getStringElse("upload-log", "%prefix% &fUploaded debug to: %url%")
-                    .replace("%url%", link)));
+                    .replace("%url%", cachedLink);
+            sender.sendMessage(MessageUtil.miniMessage(MessageUtil.replacePlaceholders(sender, message)));
             return;
         }
         // TODO: change this back to application/json once allowed
-        GrimLog.sendLogAsync(sender, generateDump(), string -> link = string, "text/yaml");
+        GrimLog.sendLogAsync(sender, generateDump(), url -> link = url, "text/yaml");
     }
 
     public static JsonObject getDumpInfo() {
