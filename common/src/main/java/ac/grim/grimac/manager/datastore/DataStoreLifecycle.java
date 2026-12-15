@@ -149,27 +149,45 @@ public final class DataStoreLifecycle implements StartableInitable, StoppableIni
 
     @Override
     public void start() {
-        Path dataFolder = plugin.getDataFolder().toPath();
-        DataStoreConfigBuilder builder = new DataStoreConfigBuilder(
-                backendRegistry,
-                dataFolder,
-                GrimAPI.INSTANCE.getConfigManager().getConfig());
+        applyConfiguredDatastore(false);
+    }
 
-        if (!builder.enabled()) {
-            logger.info("[grim-datastore] disabled in database.yml - skipping storage init");
-            this.enabled = false;
-            installLocalVerboseRegistry();
-            return;
-        }
-        this.enabled = true;
+    private void applyConfiguredDatastore(boolean reloading) {
+        Path dataFolder = plugin.getDataFolder().toPath();
+        final DataStoreConfig next;
         try {
-            this.config = builder.build();
+            DataStoreConfigBuilder builder = new DataStoreConfigBuilder(
+                    backendRegistry, dataFolder, GrimAPI.INSTANCE.getConfigManager().getConfig());
+            next = builder.enabled() ? builder.build() : null;
         } catch (RuntimeException e) {
+            if (reloading && loaded) {
+                logger.log(Level.WARNING,
+                        "[grim-datastore] database.yml rejected during reload - keeping the active datastore", e);
+                return;
+            }
+            if (reloading) close();
             logger.log(Level.SEVERE, "[grim-datastore] database.yml rejected - storage disabled", e);
             this.enabled = false;
             installLocalVerboseRegistry();
             return;
         }
+
+        // Config building only reads and validates settings. Leave the active
+        // store alone until that succeeds; backend initialization still
+        // happens after shutdown, as before, and can fail independently.
+        if (reloading) {
+            logger.info("[grim-datastore] /grim reload: tearing down datastore...");
+            close();
+        }
+        if (next == null) {
+            logger.info("[grim-datastore] disabled in database.yml - skipping storage init");
+            this.enabled = false;
+            installLocalVerboseRegistry();
+            return;
+        }
+
+        this.config = next;
+        this.enabled = true;
 
         try {
             this.loaded = buildAndStart(dataFolder);
@@ -1040,9 +1058,7 @@ public final class DataStoreLifecycle implements StartableInitable, StoppableIni
     }
 
     public synchronized void reload() {
-        logger.info("[grim-datastore] /grim reload: tearing down datastore...");
-        close();
-        start();
+        applyConfiguredDatastore(true);
     }
 
     private synchronized void close() {
