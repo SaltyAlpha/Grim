@@ -26,6 +26,8 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 // This is used for grim's external API. It has its own class just for organization.
 public class GrimExternalAPI implements GrimAbstractAPI, ConfigReloadObserver, StartableInitable {
@@ -182,36 +184,58 @@ public class GrimExternalAPI implements GrimAbstractAPI, ConfigReloadObserver, S
 
     @Override
     public CompletableFuture<Boolean> reloadAsync(ConfigManager config) {
+        return scheduleReloadAsync(config, () -> successfulReload(config));
+    }
+
+    public CompletableFuture<ReloadOutcome> reloadForCommandAsync() {
+        ConfigManager config = getConfigManager();
+        return scheduleReloadAsync(config, () -> performReload(config, this::applyLoadedConfig));
+    }
+
+    private <T> CompletableFuture<T> scheduleReloadAsync(ConfigManager config, Supplier<T> reload) {
         if (config.isLoadedAsync() && started) {
-            CompletableFuture<Boolean> future = new CompletableFuture<>();
+            CompletableFuture<T> future = new CompletableFuture<>();
             GrimAPI.INSTANCE.getScheduler().getAsyncScheduler().runNow(GrimAPI.INSTANCE.getGrimPlugin(),
-                    () -> future.complete(successfulReload(config)));
+                    () -> future.complete(reload.get()));
             return future;
         }
-        return CompletableFuture.completedFuture(successfulReload(config));
+        return CompletableFuture.completedFuture(reload.get());
     }
 
     private boolean successfulReload(ConfigManager config) {
+        return performReload(config, loaded -> {
+            onReload(loaded);
+            return false; // The existing Boolean API reports the core reload result only.
+        }).successful();
+    }
+
+    private ReloadOutcome performReload(ConfigManager config, Predicate<ConfigManager> applyAndReportRetention) {
         try {
             config.reload();
             GrimAPI.INSTANCE.getConfigManager().load(config);
             if (started) GrimAPI.INSTANCE.getConfigManager().start();
-            onReload(config);
+            boolean retainedDatastore = applyAndReportRetention.test(config);
             if (started)
                 GrimAPI.INSTANCE.getScheduler().getAsyncScheduler().runNow(GrimAPI.INSTANCE.getGrimPlugin(),
                         () -> Channels.RELOAD.fire(true));
-            return true;
+            return new ReloadOutcome(true, retainedDatastore);
         } catch (Exception e) {
             LogUtil.error("Failed to reload config", e);
         }
         if (started)
             GrimAPI.INSTANCE.getScheduler().getAsyncScheduler().runNow(GrimAPI.INSTANCE.getGrimPlugin(),
                     () -> Channels.RELOAD.fire(false));
-        return false;
+        return new ReloadOutcome(false, false);
     }
+
+    public record ReloadOutcome(boolean successful, boolean retainedPreviousDatastore) {}
 
     @Override
     public void onReload(ConfigManager newConfig) {
+        applyLoadedConfig(newConfig);
+    }
+
+    private boolean applyLoadedConfig(ConfigManager newConfig) {
         if (newConfig == null) {
             LogUtil.warn("ConfigManager not set. Using default config file manager.");
             configManager = configManagerFile;
@@ -225,15 +249,15 @@ public class GrimExternalAPI implements GrimAbstractAPI, ConfigReloadObserver, S
         GrimAPI.INSTANCE.getDiscordManager().reload();
         GrimAPI.INSTANCE.getSpectateManager().reload();
         // First-load guard: load() calls reload() before start() runs, so this fires once with started=false before the datastore exists. Subsequent /grim reload calls see started=true and proceed (including disabled→enabled flips — DataStoreLifecycle.reload() re-evaluates builder.enabled() each time).
-        if (!started) return;
+        if (!started) return false;
         // Hot-reload picks up backend swaps + routing + connection-pool edits without a server restart. Drains in-flight writes for shutdown-drain-timeout-ms then drops; brief mid-reload unavailability is the tradeoff.
-        if (GrimAPI.INSTANCE.getDataStoreLifecycle() != null) {
-            GrimAPI.INSTANCE.getDataStoreLifecycle().reload();
-        }
+        var datastore = GrimAPI.INSTANCE.getDataStoreLifecycle();
+        boolean retainedDatastore = datastore != null && datastore.reloadAndReportRetainedDatastore();
         // Reload checks for all players
         for (GrimPlayer player : GrimAPI.INSTANCE.getPlayerDataManager().getEntries()) {
             player.runSafely(() -> player.reload(configManager));
         }
+        return retainedDatastore;
     }
 
     static String formatTPS(double tps) {
