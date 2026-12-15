@@ -5,22 +5,22 @@ import ac.grim.grimac.platform.api.sender.Sender;
 import ac.grim.grimac.predictionengine.MovementCheckRunner;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
-import org.incendo.cloud.Command;
 import org.incendo.cloud.CommandManager;
 import org.incendo.cloud.context.CommandContext;
 import org.jetbrains.annotations.NotNull;
 
+import java.util.List;
+
 public class GrimPerf {
 
     public void register(CommandManager<Sender> commandManager, CloudPlatformCommandArguments arguments) {
-        Command.Builder<Sender> grimCommand = commandManager.commandBuilder("grim", "grimac");
-
-        Command.Builder<Sender> configuredBuilder = grimCommand
-                .literal("perf", "performance")
-                .permission("grim.performance")
-                .handler(this::handlePerformance);
-
-        commandManager.command(configuredBuilder);
+        // Native Brigadier does not expose Cloud's subcommand alias on Paper.
+        for (String literal : List.of("perf", "performance")) {
+            commandManager.command(commandManager.commandBuilder("grim", "grimac")
+                    .literal(literal)
+                    .permission("grim.performance")
+                    .handler(this::handlePerformance));
+        }
     }
 
     private void handlePerformance(@NotNull CommandContext<Sender> context) {
