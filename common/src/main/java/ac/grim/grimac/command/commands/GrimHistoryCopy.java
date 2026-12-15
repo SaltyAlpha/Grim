@@ -25,10 +25,8 @@ import java.util.Map;
  * after the copy completes.
  * <p>
  * Source/destination are resolved by backend id against whatever backends the
- * active routing has wired up. The two built-in backends are {@code sqlite}
- * and {@code memory}; any third-party backend registered via
- * {@link ac.grim.grimac.api.storage.backend.BackendRegistry} plugs in here
- * without changes to this command.
+ * active routing exposes through the legacy copy interface. An active V2
+ * datastore may support normal history reads without providing those adapters.
  * <p>
  * Runs synchronously on the command thread so RCON callers see progress and
  * result before the reply channel closes. Sessions dedup via primary key;
@@ -69,6 +67,13 @@ public class GrimHistoryCopy implements BuildableCommand {
         }
 
         Map<String, Backend> backends = lifecycle.allBackendsForCommands();
+        if (backends.isEmpty()) {
+            sender.sendMessage(Component.text(
+                    "History copy is unavailable: the active datastore exposes no legacy copy backends. No records were changed.",
+                    NamedTextColor.YELLOW));
+            return;
+        }
+
         Backend src = backends.get(srcId);
         Backend dst = backends.get(dstId);
         if (src == null) {

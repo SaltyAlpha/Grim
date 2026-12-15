@@ -30,3 +30,11 @@ Concurrent history changes are not read under a transactional snapshot: selectin
 the newest record uses its stable ID, but the display number can reflect changes
 made after that selection. See [shared-history troubleshooting](shared-history-troubleshooting.md)
 for the tested two-server configuration and what to collect when a timeout persists.
+
+## Legacy maintenance commands
+
+The current V2 datastore supports browsing history, but does not expose the
+legacy adapters needed by the manual `/grim history copy` and
+`/grim history migrate` commands. They report unavailability rather than
+suggesting you change the SQLite route. This does not change automatic startup
+migration or any existing history data.

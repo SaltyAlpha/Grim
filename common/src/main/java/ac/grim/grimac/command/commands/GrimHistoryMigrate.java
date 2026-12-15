@@ -27,7 +27,8 @@ import java.util.logging.Logger;
 
 /**
  * {@code /grim history migrate [--delete]} — on-demand v0 → v1 migration outside
- * the startup path. Detects the legacy source by reading
+ * the startup path when the datastore exposes a legacy SQLite target. Detects
+ * the legacy source by reading
  * {@code history.database.type / host / port / database / username / password}
  * from {@code config.yml} (the same keys the pre-cutover plugin wrote), builds
  * the matching JDBC URL, and runs the same {@code LegacyMigrator} startup uses.
@@ -73,6 +74,13 @@ public class GrimHistoryMigrate implements BuildableCommand {
             return;
         }
 
+        if (lifecycle.sqliteBackendForCommands() == null) {
+            sender.sendMessage(Component.text(
+                    "Manual history migration is unavailable: the active datastore exposes no legacy SQLite target. No records were changed.",
+                    NamedTextColor.YELLOW));
+            return;
+        }
+
         V0Sources.V0Source source = V0Sources.detect(
                 GrimAPI.INSTANCE.getGrimPlugin().getDataFolder().toPath(),
                 GrimAPI.INSTANCE.getConfigManager().getConfig());
@@ -110,15 +118,10 @@ public class GrimHistoryMigrate implements BuildableCommand {
         V0Reader reader =
                 new V0Reader(
                         source.jdbcUrl(), source.username(), source.password());
-        // Legacy migration only targets SQLite today — V0Reader understands
-        // the old grim_history_* schema and writes through SqliteBackend's
-        // bulk-import path. /grim history copy is the general-purpose
-        // cross-backend hammer once more targets exist.
+        // Recheck the target before migration in case the datastore was reloaded.
         SqliteBackend v1 = lifecycle.sqliteBackendForCommands();
         if (v1 == null) {
-            throw new BackendException(
-                    "no SQLite backend in routing — legacy migration needs SQLite as its target; "
-                            + "switch a category to sqlite in database.yml or use /grim history copy instead");
+            throw new BackendException("the legacy SQLite migration target is no longer available");
         }
         CheckRegistry registry = lifecycle.checkRegistryForCommands();
         long gapMs = lifecycle.config().session().gapMs();
