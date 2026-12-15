@@ -11,7 +11,7 @@ language: "auto"
 alerts:
     # Pe lângă transmiterea alertelor către jucători, ar trebui să fie trimise și în consolă?
     print-to-console: true
-    # Aceasta controlează dacă/și cum sunt partajate alertele între serverele conectate la proxy.
+    # Această opțiune controlează dacă și cum sunt partajate alertele între serverele conectate la proxy.
     # Trebuie să ai 'bungee-plugin-message-channel' activat în configurația Velocity dacă Velocity este folosit.
     proxy:
         # Folosește aceeași cheie aleatorie de cel puțin 32 de caractere pe toate serverele participante.
@@ -28,7 +28,7 @@ verbose:
 check-for-updates: true
 
 client-brand:
-    # Aceasta înseamnă că nu va transmite operatorilor brandul clientului dacă brandul se potrivește cu regex-urile de mai jos
+    # Brandul clientului nu va fi transmis operatorilor dacă se potrivește cu una dintre expresiile regulate de mai jos.
     ignored-clients:
         - "^vanilla$"
         - "^fabric$"
