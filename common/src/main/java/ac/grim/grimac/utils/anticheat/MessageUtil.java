@@ -26,7 +26,7 @@ import java.util.regex.Pattern;
 @UtilityClass
 public class MessageUtil {
     private static final Pattern STRIP_COLOR_PATTERN = Pattern.compile("(?i)" + '§' + "[0-9A-FK-ORX]");
-    private final Pattern HEX_PATTERN = Pattern.compile("([&§]#[A-Fa-f0-9]{6})|([&§]x([&§][A-Fa-f0-9]){6})");
+    private final Pattern HEX_PATTERN = Pattern.compile("[&§](?:#[0-9a-f]{6}|x(?:[&§][0-9a-f]){6})", Pattern.CASE_INSENSITIVE);
     private final char PLACEHOLDER_ESCAPE_CHAR = '\uFFFF'; // this specific character holds no significance
 
     public @NotNull String toUnlabledString(@Nullable Vector3d vec) {
@@ -154,14 +154,17 @@ public class MessageUtil {
     }
 
     public @NotNull Component miniMessage(@NotNull String string, TagResolver... resolvers) {
-        string = string.replace("%prefix%", GrimAPI.INSTANCE.getConfigManager().getConfig().getStringElse("prefix", "&bGrim &8»"));
+        if (string.contains("%prefix%")) {
+            string = string.replace("%prefix%", GrimAPI.INSTANCE.getConfigManager().getConfig().getStringElse("prefix", "&bGrim &8»"));
+        }
 
         // hex codes
         Matcher matcher = HEX_PATTERN.matcher(string);
         StringBuilder sb = new StringBuilder(string.length());
 
         while (matcher.find()) {
-            matcher.appendReplacement(sb, "<#" + matcher.group(0).replaceAll("[&§#x]", "") + ">");
+            String digits = matcher.group().substring(2).replace("&", "").replace("§", "");
+            matcher.appendReplacement(sb, "<#" + digits + ">");
         }
 
         string = matcher.appendTail(sb).toString();
