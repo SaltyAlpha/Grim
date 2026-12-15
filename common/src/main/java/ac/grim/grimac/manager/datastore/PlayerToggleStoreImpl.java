@@ -13,7 +13,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
@@ -21,6 +23,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -58,11 +61,14 @@ public final class PlayerToggleStoreImpl implements PlayerToggleStore {
         static final TogglePair INITIAL = new TogglePair(Source.UNKNOWN, null);
     }
 
-    /** Per-player slot. All fields are lock-free. */
+    private enum ReadResult { PRESENT, MISSING, UNAVAILABLE }
+
+    /** Per-player slot. Only final write submission is serialized with eviction. */
     public static final class ToggleSlot {
         final AtomicReference<TogglePair> alerts = new AtomicReference<>(TogglePair.INITIAL);
         final AtomicReference<TogglePair> verbose = new AtomicReference<>(TogglePair.INITIAL);
         final AtomicReference<TogglePair> brands = new AtomicReference<>(TogglePair.INITIAL);
+        final Map<String, CompletableFuture<ReadResult>> reads = new ConcurrentHashMap<>(3);
         final AtomicBoolean alertsDirty = new AtomicBoolean();
         final AtomicBoolean verboseDirty = new AtomicBoolean();
         final AtomicBoolean brandsDirty = new AtomicBoolean();
@@ -106,28 +112,60 @@ public final class PlayerToggleStoreImpl implements PlayerToggleStore {
     @Override
     public void prefetch(@NotNull UUID uuid) {
         ToggleSlot slot = slots.computeIfAbsent(uuid, k -> new ToggleSlot());
-        prefetchKey(uuid, slot.alerts, KEY_ALERTS);
-        prefetchKey(uuid, slot.verbose, KEY_VERBOSE);
-        prefetchKey(uuid, slot.brands, KEY_BRANDS);
+        prefetchKey(uuid, slot, slot.alerts, KEY_ALERTS);
+        prefetchKey(uuid, slot, slot.verbose, KEY_VERBOSE);
+        prefetchKey(uuid, slot, slot.brands, KEY_BRANDS);
     }
 
-    private void prefetchKey(UUID uuid, AtomicReference<TogglePair> ref, String key) {
-        store.query(Categories.SETTING,
-                        new Queries.GetSetting(SettingScope.PLAYER, uuid.toString(), key))
-                .whenComplete((page, err) -> {
-                    if (err != null) {
-                        logger.log(Level.FINE, "[grim-toggle] prefetch " + key + " failed for " + uuid, err);
-                        return;
-                    }
-                    Boolean value = decodeBool(page);
-                    if (value != null) trySetWithPrecedence(ref, Source.PERSISTED, value);
-                });
+    private void prefetchKey(UUID uuid, ToggleSlot slot, AtomicReference<TogglePair> ref, String key) {
+        CompletableFuture<ReadResult> read = new CompletableFuture<>();
+        if (slot.reads.putIfAbsent(key, read) != null) return;
+        try {
+            store.query(Categories.SETTING, new Queries.GetSetting(SettingScope.PLAYER, uuid.toString(), key))
+                    .whenComplete((page, err) -> {
+                        if (err != null || page == null) {
+                            logger.log(Level.FINE, "[grim-toggle] prefetch " + key + " failed for " + uuid, err);
+                            read.complete(ReadResult.UNAVAILABLE);
+                            return;
+                        }
+                        if (page.items().isEmpty()) {
+                            read.complete(ReadResult.MISSING);
+                            return;
+                        }
+                        Boolean value = decodeBool(page);
+                        if (value != null && trySetWithPrecedence(ref, Source.PERSISTED, value)
+                                && (ref == slot.alerts || ref == slot.verbose)) {
+                            reconcileVerbose(slot);
+                        }
+                        read.complete(value == null ? ReadResult.UNAVAILABLE : ReadResult.PRESENT);
+                    });
+        } catch (RuntimeException error) {
+            logger.log(Level.FINE, "[grim-toggle] prefetch " + key + " failed for " + uuid, error);
+            read.complete(ReadResult.UNAVAILABLE);
+        }
+    }
+
+    // Older builds saved alerts=off without clearing verbose=on. The write
+    // order isn't the command order, so timestamps can't resolve this pair.
+    // Honour the opt-out only when both rows were actually read. A concurrent
+    // command wins the CAS; the ordinary flush/eviction saves the correction.
+    private static TogglePair reconcileVerbose(ToggleSlot slot) {
+        TogglePair verbose = slot.verbose.get();
+        if (verbose.source() != Source.PERSISTED || !Boolean.TRUE.equals(verbose.value())) return verbose;
+        TogglePair alerts = slot.alerts.get();
+        if (alerts.source() != Source.PERSISTED || !Boolean.FALSE.equals(alerts.value())) return verbose;
+        TogglePair off = new TogglePair(Source.PERSISTED, false);
+        if (!slot.verbose.compareAndSet(verbose, off)) return slot.verbose.get();
+        slot.verboseDirty.set(true);
+        return off;
     }
 
     @Override
     public @Nullable Boolean current(@NotNull UUID uuid, @NotNull String key) {
         ToggleSlot slot = slots.get(uuid);
         if (slot == null) return null;
+        // A login can read the pair between the prefetch CAS and reconciliation.
+        if (KEY_VERBOSE.equals(key)) return reconcileVerbose(slot).value();
         AtomicReference<TogglePair> ref = refFor(slot, key);
         return ref == null ? null : ref.get().value();
     }
@@ -137,9 +175,35 @@ public final class PlayerToggleStoreImpl implements PlayerToggleStore {
         ToggleSlot slot = slots.computeIfAbsent(uuid, k -> new ToggleSlot());
         AtomicReference<TogglePair> ref = refFor(slot, key);
         if (ref == null) return;
-        if (trySetWithPrecedence(ref, Source.PERMISSION_DEFAULT, value)) {
-            persist(uuid, key, value);
-        }
+        if (!trySetWithPrecedence(ref, Source.PERMISSION_DEFAULT, value)) return;
+        CompletableFuture<ReadResult> read = slot.reads.get(key);
+        if (read == null) return;
+        read.thenAccept(result -> {
+            if (result != ReadResult.MISSING) return;
+            synchronized (slot) {
+                // A late initial write must not overtake a newer user choice on logout.
+                if (slots.get(uuid) == slot && ref.get().source() == Source.PERMISSION_DEFAULT) {
+                    persist(uuid, key, value);
+                }
+            }
+        });
+    }
+
+    @Override
+    public void restoreLateValue(@NotNull UUID uuid, @NotNull String key,
+                                 @NotNull Executor entityExecutor, @NotNull Consumer<Boolean> restore) {
+        ToggleSlot slot = slots.get(uuid);
+        if (slot == null) return;
+        CompletableFuture<ReadResult> read = slot.reads.get(key);
+        AtomicReference<TogglePair> ref = refFor(slot, key);
+        if (read == null || ref == null) return;
+        read.thenAccept(result -> {
+            if (result != ReadResult.PRESENT || slots.get(uuid) != slot || ref.get().source() != Source.PERSISTED) return;
+            entityExecutor.execute(() -> {
+                TogglePair current = ref.get();
+                if (slots.get(uuid) == slot && current.source() == Source.PERSISTED) restore.accept(current.value());
+            });
+        });
     }
 
     @Override
@@ -148,15 +212,27 @@ public final class PlayerToggleStoreImpl implements PlayerToggleStore {
         AtomicReference<TogglePair> ref = refFor(slot, key);
         AtomicBoolean dirty = dirtyFor(slot, key);
         if (ref == null || dirty == null) return;
+        markUserToggle(ref, dirty, value);
+        // Keep the persisted pair consistent with AlertManager. Otherwise a stale
+        // verbose=true row would turn alerts back on during the next login.
+        if (KEY_ALERTS.equals(key) && !value) {
+            markUserToggle(slot.verbose, slot.verboseDirty, false);
+        } else if (KEY_VERBOSE.equals(key) && value) {
+            markUserToggle(slot.alerts, slot.alertsDirty, true);
+        }
+        scheduleFlush(slot, uuid);
+    }
+
+    private static void markUserToggle(AtomicReference<TogglePair> ref, AtomicBoolean dirty, boolean value) {
         ref.set(new TogglePair(Source.USER_TOGGLED, value));
         dirty.set(true);
-        scheduleFlush(slot, uuid);
     }
 
     @Override
     public void evict(@NotNull UUID uuid) {
         ToggleSlot slot = slots.remove(uuid);
         if (slot == null) return;
+        slot.reads.values().forEach(read -> read.cancel(false));
         ScheduledFuture<?> f = slot.pendingFlush.getAndSet(null);
         if (f != null) f.cancel(false);
         flushDirty(slot, uuid);
@@ -190,9 +266,13 @@ public final class PlayerToggleStoreImpl implements PlayerToggleStore {
     }
 
     private void flushDirty(ToggleSlot slot, UUID uuid) {
-        flushOne(uuid, KEY_ALERTS, slot.alertsDirty, slot.alerts);
-        flushOne(uuid, KEY_VERBOSE, slot.verboseDirty, slot.verbose);
-        flushOne(uuid, KEY_BRANDS, slot.brandsDirty, slot.brands);
+        // A logout or shutdown racing an existing flush must wait for its
+        // submissions before the datastore is drained and closed.
+        synchronized (slot) {
+            flushOne(uuid, KEY_ALERTS, slot.alertsDirty, slot.alerts);
+            flushOne(uuid, KEY_VERBOSE, slot.verboseDirty, slot.verbose);
+            flushOne(uuid, KEY_BRANDS, slot.brandsDirty, slot.brands);
+        }
     }
 
     private void flushOne(UUID uuid, String key, AtomicBoolean dirty, AtomicReference<TogglePair> ref) {
@@ -221,12 +301,17 @@ public final class PlayerToggleStoreImpl implements PlayerToggleStore {
 
     private void persist(UUID uuid, String key, boolean value) {
         long now = System.currentTimeMillis();
-        store.submit(Categories.SETTING, e -> e
-                .scope(SettingScope.PLAYER)
-                .scopeKey(uuid.toString())
-                .key(key)
-                .value(encodeBool(value))
-                .updatedEpochMs(now));
+        try {
+            store.submit(Categories.SETTING, e -> e
+                    .scope(SettingScope.PLAYER)
+                    .scopeKey(uuid.toString())
+                    .key(key)
+                    .value(encodeBool(value))
+                    .updatedEpochMs(now));
+        } catch (RuntimeException error) {
+            // A rejected write must not interrupt other settings or datastore shutdown.
+            logger.log(Level.WARNING, "[grim-toggle] could not save " + key + " for " + uuid, error);
+        }
     }
 
     private static byte[] encodeBool(boolean v) {
@@ -237,9 +322,12 @@ public final class PlayerToggleStoreImpl implements PlayerToggleStore {
         if (page.items().isEmpty()) return null;
         byte[] v = page.items().get(0).value();
         if (v == null || v.length == 0) return null;
-        if (v.length == 1) return v[0] != 0;
-        String s = new String(v, StandardCharsets.UTF_8).trim().toLowerCase(Locale.ROOT);
-        return s.equals("1") || s.equals("true");
+        if (v.length == 1 && (v[0] == 0 || v[0] == 1)) return v[0] != 0;
+        return switch (new String(v, StandardCharsets.UTF_8).trim().toLowerCase(Locale.ROOT)) {
+            case "1", "true" -> true;
+            case "0", "false" -> false;
+            default -> null;
+        };
     }
 
     /** Test/audit helper. Snapshot read of the three slot atomics. */
@@ -253,6 +341,8 @@ public final class PlayerToggleStoreImpl implements PlayerToggleStore {
 
     @Override
     public void shutdown() {
-        if (ownsScheduler) scheduler.shutdownNow();
+        // DataStoreLifecycle calls this before closing the write queue.
+        slots.keySet().forEach(this::evict);
+        if (ownsScheduler) scheduler.shutdown();
     }
 }
