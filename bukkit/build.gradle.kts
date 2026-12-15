@@ -1,4 +1,5 @@
 import net.minecrell.pluginyml.bukkit.BukkitPluginDescription.Permission
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import versioning.BuildConfig
 import java.util.jar.JarFile
 
@@ -243,6 +244,11 @@ tasks {
     shadowJar {
         exclude("META-INF/services/javax.annotation.processing.Processor")
 
+        // Public API classes may be used only by other plugins.
+        minimize {
+            exclude(dependency("ac.grim.grimac:GrimAPI:.*"))
+        }
+
         if (!BuildConfig.shadePE) {
             // Keep one identity for Component, Key, NBT and their examination
             // types. Grim still packages its own MiniMessage and serializers.
@@ -283,6 +289,37 @@ val verifyShadedServices by tasks.registering {
     }
 }
 
+
+// Other plugins link against API classes even if Grim does not call them itself.
+val verifyPackagedApi by tasks.registering {
+    group = "verification"
+    description = "Check that the Bukkit JAR retains its resolved public API classes."
+    val apiArtifacts = configurations.runtimeClasspath.map { configuration ->
+        configuration.incoming.artifactView {
+            componentFilter { component ->
+                component is ModuleComponentIdentifier &&
+                    component.group == "ac.grim.grimac" && component.module == "GrimAPI"
+            }
+        }.files
+    }
+    val pluginJar = tasks.shadowJar.flatMap { it.archiveFile }
+    inputs.files(apiArtifacts).withPropertyName("grimApi").withNormalizer(ClasspathNormalizer::class)
+    inputs.file(pluginJar)
+    doLast {
+        val api = apiArtifacts.get().singleFile
+        val required = JarFile(api).use { reference ->
+            reference.entries().asSequence().map { it.name }
+                .filter { it.startsWith("ac/grim/grimac/api/") && it.endsWith(".class") }
+                .toList()
+        }
+        check(required.isNotEmpty()) { "Resolved GrimAPI JAR contains no public API classes" }
+        JarFile(pluginJar.get().asFile).use { plugin ->
+            val missing = required.filter { plugin.getJarEntry(it) == null }
+            check(missing.isEmpty()) { "Bukkit JAR is missing GrimAPI classes:\n" + missing.joinToString("\n") }
+        }
+    }
+}
+
 tasks.check {
-    dependsOn(verifyShadedServices)
+    dependsOn(verifyShadedServices, verifyPackagedApi)
 }
