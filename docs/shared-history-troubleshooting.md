@@ -63,7 +63,22 @@ See the [Grim database overview][database] for supported backend modes, drivers
 and failure handling, and [history performance notes][performance] for backend
 tradeoffs.
 
+## History retention
+
+The `database.retention` entries in `database.yml` describe per-category
+rules. An `enabled: true` category does not mean a cleanup job is running.
+The [fork build `2.3.74-bf71ba0`][retention-build] bundles `grim-internal`
+1.6.0.12 and creates a retention sweeper, but does not schedule or call it.
+This was verified in the Bukkit JAR and both nested Fabric variants
+(intermediary and official) by inspecting packaged classes, not by running
+cleanup against a database.
+
+Do not assume these settings will expire old history or explain missing
+rows. A database server, managed provider, another plugin, or a separate
+maintenance job can still clean up records independently of Grim.
+
 [database]: https://github.com/GrimAnticheat/Grim/wiki/Database
+[retention-build]: https://github.com/SaltyAlpha/Grim/actions/runs/49593079673
 [ownership]: https://github.com/GrimAnticheat/Grim/wiki/Database#persistent-storage-ownership
 [performance]: https://github.com/GrimAnticheat/Grim/wiki/Database-History#performance-notes
 [2766]: https://github.com/SaltyAlpha/Grim/issues/2766
