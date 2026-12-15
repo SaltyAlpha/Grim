@@ -82,37 +82,7 @@ public class GrimVersion implements BuildableCommand {
             }
             // Using old JsonParser method, as old versions of Gson don't include the static one
             JsonObject object = new JsonParser().parse(response.body()).getAsJsonObject();
-            String downloadPage = getJsonString(object, "download_page", "Unknown");
-            String latest = getJsonString(object, "latest_version", "Unknown");
-            @Nullable String warning = getJsonString(object, "warning", null);
-            // allow status to be overridden if provided
-            Status status;
-            if (object.has("status")) {
-                status = Status.getStatus(object.get("status").getAsString());
-            } else {
-                status = Status.SemVer.getVersionStatus(GrimAPI.INSTANCE.getExternalAPI().getGrimVersion(), latest);
-            }
-            //
-            Component msg = switch (status) {
-                case AHEAD ->
-                        Component.text("You are using a development version of GrimAC").color(NamedTextColor.LIGHT_PURPLE);
-                case UPDATED ->
-                        Component.text("You are using the latest version of GrimAC").color(NamedTextColor.GREEN);
-                case OUTDATED -> Component.text()
-                        .append(Component.text("New GrimAC version found!").color(NamedTextColor.AQUA))
-                        .append(Component.text(" Version ").color(NamedTextColor.GRAY))
-                        .append(Component.text(latest).color(NamedTextColor.GRAY).decorate(TextDecoration.ITALIC))
-                        .append(Component.text(" is available to be downloaded here: ").color(NamedTextColor.GRAY))
-                        .append(Component.text(downloadPage).color(NamedTextColor.GRAY).decorate(TextDecoration.UNDERLINED)
-                                .clickEvent(ClickEvent.openUrl(downloadPage)))
-                        .build();
-                case UNKNOWN ->
-                        Component.text("You are using an unknown GrimAC version.").color(NamedTextColor.RED);
-            };
-            // in case of a critical exploit that requires attention, allow us to provide a warning
-            if (warning != null && !warning.isBlank()) {
-                msg = msg.append(Component.text().append(Component.text(warning).color(NamedTextColor.RED)).build());
-            }
+            Component msg = formatUpdateMessage(GrimAPI.INSTANCE.getExternalAPI().getGrimVersion(), object);
             updateMessage.set(msg);
             sender.sendMessage(msg);
         } catch (Exception e) {
@@ -121,8 +91,46 @@ public class GrimVersion implements BuildableCommand {
         }
     }
 
+    static Component formatUpdateMessage(String current, JsonObject object) {
+        String latest = getJsonString(object, "latest_version", "");
+        String downloadPage = getJsonString(object, "download_page", "");
+        String warning = getJsonString(object, "warning", "");
+        // An explicit server status takes precedence over local comparison.
+        Status status = object.has("status") && !object.get("status").isJsonNull()
+                ? Status.getStatus(getJsonString(object, "status", "unknown"))
+                : Status.getVersionStatus(current, latest);
+        Component msg = switch (status) {
+            case AHEAD ->
+                    Component.text("You are using a development version of GrimAC").color(NamedTextColor.LIGHT_PURPLE);
+            case UPDATED ->
+                    Component.text("You are using the latest version of GrimAC").color(NamedTextColor.GREEN);
+            case OUTDATED -> {
+                var message = Component.text()
+                        .append(Component.text("New GrimAC version found!").color(NamedTextColor.AQUA));
+                if (!latest.isBlank()) {
+                    message.append(Component.text(" Version ").color(NamedTextColor.GRAY))
+                            .append(Component.text(latest).color(NamedTextColor.GRAY).decorate(TextDecoration.ITALIC));
+                }
+                if (!downloadPage.isBlank()) {
+                    message.append(Component.text(" Download: ").color(NamedTextColor.GRAY))
+                            .append(Component.text(downloadPage).color(NamedTextColor.GRAY).decorate(TextDecoration.UNDERLINED)
+                                    .clickEvent(ClickEvent.openUrl(downloadPage)));
+                }
+                yield message.build();
+            }
+            case UNKNOWN ->
+                    Component.text("Unable to determine whether GrimAC is up to date.").color(NamedTextColor.RED);
+        };
+        if (!warning.isBlank()) {
+            msg = msg.append(Component.text(" " + warning).color(NamedTextColor.RED));
+        }
+        return msg;
+    }
+
     private static String getJsonString(JsonObject object, String key, String defaultValue) {
-        return object.has(key) ? object.get(key).getAsString() : defaultValue;
+        var value = object.get(key);
+        return value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isString()
+                ? value.getAsString() : defaultValue;
     }
 
     private static NamedTextColor getColorForStatusCode(int code) {
@@ -153,7 +161,6 @@ public class GrimVersion implements BuildableCommand {
         checkForUpdatesAsync(sender);
     }
 
-
     @AllArgsConstructor
     private enum Status {
         AHEAD("ahead"),
@@ -170,64 +177,32 @@ public class GrimVersion implements BuildableCommand {
             return UNKNOWN;
         }
 
-        private static class SemVer {
+        private static Status getVersionStatus(String current, String latest) {
+            int[] local = parseVersion(current);
+            int[] remote = parseVersion(latest);
+            if (local == null || remote == null) return UNKNOWN;
 
-            public static Status getVersionStatus(String current, String latest) {
-                try {
-                    var cmp = compareSemver(current, latest);
-                    if (cmp == 0) {
-                        return Status.UPDATED;
-                    }
-                    if (cmp < 0) {
-                        return Status.OUTDATED;
-                    }
-                    return Status.AHEAD;
-                } catch (Exception ignored) {}
-                return Status.UNKNOWN;
+            for (int i = 0; i < local.length; i++) {
+                if (local[i] < remote[i]) return OUTDATED;
+                if (local[i] > remote[i]) return AHEAD;
             }
+            return UPDATED;
+        }
 
-            public static String normalizeCoreVersion(String version) {
-                String trimmed = version.trim();
-                String[] dashParts = trimmed.split("-");
-                String[] plusParts = dashParts[0].split("\\+");
-                return plusParts[0];
-            }
+        private static int @Nullable [] parseVersion(String version) {
+            // Grim development builds append a branch/hash and optional build flags.
+            String core = version.trim().split("[+-]", 2)[0];
+            String[] parts = core.split("\\.", -1);
+            if (parts.length > 3) return null;
 
-            public static int[] parseVersion(String version) {
-                String core = normalizeCoreVersion(version);
-                if (core.isEmpty()) return null;
-                String[] parts = core.split("\\.");
-                if (parts.length < 1) return null;
-
-                int major = parseInt(parts[0]);
-                int minor = parts.length > 1 ? parseInt(parts[1]) : 0;
-                int patch = parts.length > 2 ? parseInt(parts[2]) : 0;
-
-                if (major < 0 || minor < 0 || patch < 0) {
-                    return null;
+            int[] numbers = new int[3];
+            try {
+                for (int i = 0; i < parts.length; i++) {
+                    numbers[i] = Integer.parseInt(parts[i]);
                 }
-
-                return new int[] { major, minor, patch };
-            }
-
-            private static int parseInt(String str) {
-                try {
-                    return Integer.parseInt(str);
-                } catch (NumberFormatException e) {
-                    return -1;
-                }
-            }
-
-            public static int compareSemver(String a, String b) {
-                int[] pa = parseVersion(a);
-                int[] pb = parseVersion(b);
-                if (pa == null || pb == null) return 0;
-
-                for (int i = 0; i < 3; i++) {
-                    if (pa[i] < pb[i]) return -1;
-                    if (pa[i] > pb[i]) return 1;
-                }
-                return 0;
+                return numbers;
+            } catch (NumberFormatException ignored) {
+                return null;
             }
         }
     }

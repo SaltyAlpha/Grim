@@ -45,8 +45,8 @@ public class BukkitPlatformChunk implements PlatformChunk {
 
     public static boolean isIllegalY(@NotNull World world, int y) {
         int minY = CUSTOMIZABLE_WORLD_HEIGHT ? world.getMinHeight() : 0;
-        int maxY = CUSTOMIZABLE_WORLD_HEIGHT ? world.getMaxHeight() : 255;
-        return minY > y || y > maxY;
+        int maxYExclusive = CUSTOMIZABLE_WORLD_HEIGHT ? world.getMaxHeight() : 256;
+        return PlatformChunk.isOutsideHeight(y, minY, maxYExclusive);
     }
 
     public static boolean isIllegalPosition(World world, int x, int y, int z) {

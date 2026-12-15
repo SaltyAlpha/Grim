@@ -10,6 +10,9 @@ alerts:
     # Bu, uyarıların proxy'nize bağlı sunucular arasında paylaşılıp paylaşılmayacağını/nasıl paylaşılacağını kontrol eder.
     # Velocity kullanılıyorsa, Velocity yapılandırmanızda 'bungee-plugin-message-channel' etkinleştirilmiş olmalıdır.
     proxy:
+        # Tüm katılımcı sunucularda en az 32 karakterden oluşan aynı rastgele anahtarı kullanın.
+        # Boş bırakılırsa uyarı paylaşımı devre dışı kalır. Anahtarı istemcilerle paylaşmayın.
+        secret: ""
         # Proxy'nize bağlı diğer sunuculara uyarılar gönderilmeli mi?
         send: false
         # Diğer sunuculardan alınan uyarılar bu sunucuya duyurulmalı mı?
@@ -54,6 +57,10 @@ disable-pong-cancelling: false
 # Grim'in bunları hava/gerçek bloklarla üzerine yazmasını önlemek için bunu true olarak ayarlamalısınız.
 # Bu, API aracılığıyla özel bir tane sağlanmadıkça bir "NoOp" (İşlemsiz) işleyicisinin kullanılmasını zorlar.
 disable-default-resync-handler: false
+
+# Yalnızca Fabric: yeniden eşitlemede özel blokları dönüştürmek için Polymer kullanılır.
+# Polymer ağ işlevi devre dışıysa bu değeri false yapın ve Grim'i yeniden yükleyin.
+polymer-hook: true
 
 # Kopya hareket paketinin iptal edilip edilmemesi gerektiği
 # Mojang bu sorunu 1.21'de çözdü. Bu, "kova senkronizasyonu" sorununu düzeltme girişimiydi. https://bugs.mojang.com/browse/MC-12363

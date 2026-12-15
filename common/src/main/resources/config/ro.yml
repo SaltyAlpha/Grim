@@ -10,6 +10,9 @@ alerts:
     # Aceasta controlează dacă/și cum sunt partajate alertele între serverele conectate la proxy.
     # Trebuie să ai 'bungee-plugin-message-channel' activat în configurația Velocity dacă Velocity este folosit.
     proxy:
+        # Folosește aceeași cheie aleatorie de cel puțin 32 de caractere pe toate serverele participante.
+        # O valoare goală dezactivează schimbul de alerte. Nu comunica cheia clienților.
+        secret: ""
         # Ar trebui ca alertele să fie trimise către alte servere conectate la proxy?
         send: false
         # Ar trebui ca alertele primite de la alte servere să fie anunțate pe acest server?
@@ -54,6 +57,10 @@ disable-pong-cancelling: false
 # ar trebui să setați acest lucru pe true pentru a preveni ca Grim să le suprascrie cu aer/blocuri reale.
 # Acest lucru forțează utilizarea unui handler "NoOp" (Fără Operațiune), cu excepția cazului în care unul personalizat este furnizat prin API.
 disable-default-resync-handler: false
+
+# Doar Fabric: folosește Polymer pentru a traduce blocurile personalizate la resincronizare.
+# Dacă funcția de rețea din Polymer este dezactivată, setează false și reîncarcă Grim.
+polymer-hook: true
 
 # Ar trebui să fie anulat pachetul de mișcare duplicat?
 # Mojang a reparat această problemă în 1.21. A fost încercarea lor de a rezolva „bucket desync”. https://bugs.mojang.com/browse/MC-12363
@@ -202,6 +209,7 @@ experimental-checks: false
 reset-item-usage-on-item-update: true
 reset-item-usage-on-attack: true
 reset-item-usage-on-slot-change: true
+reset-item-usage-on-item-use: true
 
 # Grim uneori anulează pachete ilegale precum timer, după X pachete anulate într-o secundă, când să
 # deconectăm jucătorul? Este necesar deoarece unele limitatoare de pachete nu numără pachetele anulate de Grim.

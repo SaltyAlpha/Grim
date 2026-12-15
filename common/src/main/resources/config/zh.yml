@@ -10,6 +10,9 @@ alerts:
     # 是否在其他子服中发送控制台的作弊信息
     # 如果正在使用Velocity，你必须在Velocity的配置中启用` bungee-plugin-message-channel `。
     proxy:
+        # 所有参与的后端服务器须使用相同的随机密钥（至少 32 个字符）。
+        # 留空会禁用警报共享。请勿向客户端泄露密钥。
+        secret: ""
         # 作弊消息是否应该发送到连接到代理的子服?
         send: false
         # 此服务器是否接收来自其他子服的作弊消息？
@@ -57,6 +60,10 @@ disable-pong-cancelling: false
 # 您应将其设置为 true，以防止 Grim用空气/真实方块覆盖它们。
 # 除非通过 API 提供了自定义处理程序，否则这将强制使用 "NoOp"（无操作）处理程序。
 disable-default-resync-handler: false
+
+# 仅适用于 Fabric：重新同步时使用 Polymer 转换自定义方块。
+# 如果已禁用 Polymer 的网络功能，请将此项设为 false 并重新加载 Grim。
+polymer-hook: true
 
 # 是否对重复的移动数据包进行撤销?
 # 这可以修复 "bucket desync"（桶不同步问题）. https://bugs.mojang.com/browse/MC-12363,不过Mojang已经在1.21修复了这个问题

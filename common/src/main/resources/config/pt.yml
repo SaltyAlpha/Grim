@@ -10,6 +10,9 @@ alerts:
     # Isso controla se/como os alertas são compartilhados entre os servidores conectados ao proxy.
     # Deve-se ter 'bungee-plugin-message-channel' habilitado na configuração do Velocity se estiver usando.
     proxy:
+        # Utiliza a mesma chave aleatória com pelo menos 32 caracteres em todos os servidores participantes.
+        # Uma chave vazia desativa a partilha de alertas. Nunca a divulgues aos clientes.
+        secret: ""
         # Deviam os alertas ser enviados para outros servidores conectados no mesmo proxy?
         send: false
         # Deviam os alertas ser recebidos de outros servidores conectados no mesmo proxy?
@@ -55,6 +58,10 @@ disable-pong-cancelling: false
 # você deve definir isso como true para evitar que o Grim os sobrescreva com ar/blocos reais.
 # Isso força o uso de um manipulador "NoOp" (Sem Operação), a menos que um personalizado seja fornecido via API.
 disable-default-resync-handler: false
+
+# Apenas Fabric: utiliza o Polymer para traduzir blocos personalizados durante a ressincronização.
+# Se a função de rede do Polymer estiver desativada, define false e recarrega o Grim.
+polymer-hook: true
 
 # Deve-se cancelar o pacote de movimento duplicado?
 # A Mojang arrumou esse erro na 1.21, sendo sua tentativa de concertar a dessincronização do balde. https://bugs.mojang.com/browse/MC-12363

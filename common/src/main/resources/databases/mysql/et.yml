@@ -1,0 +1,39 @@
+# MySQL seaded. Ühist andmebaasi saab kasutada mitmes serveris.
+# Kontrolli, et sobiv JDBC draiver oleks serveris saadaval.
+mysql:
+  host: "localhost"
+  port: 3306
+  database: "grim"
+  user: "root"
+  password: ""
+
+  # HikariCP ühenduste puhver. Arvesta andmebaasi ühenduste ülempiiriga.
+  pool-settings:
+    # Selle serveri andmebaasiühenduste ülempiir.
+    maximum-pool-size: 10
+    # Jõudeolekus hoitavate ühenduste miinimumarv.
+    minimum-idle: 10
+    # Ühenduse suurim eluiga millisekundites.
+    maximum-lifetime-ms: 1800000
+    # Jõudeoleva ühenduse kontrollimise intervall. 0 lülitab kontrolli välja.
+    keepalive-time-ms: 0
+    # Vaba ühenduse ooteaeg millisekundites.
+    connection-timeout-ms: 5000
+
+  # JDBC aadressi lisaparameetrid. Jäta tühjaks, kui neid pole vaja.
+  extra-jdbc-params: ""
+
+  batch-flush-cap: 256
+
+  # Tabelite või kogude nimed.
+  tables:
+    meta: grim_meta
+    checks: grim_checks
+    players: grim_players
+    sessions: grim_sessions
+    violations: grim_violations
+    settings: grim_settings
+
+# Skeemi tunnused. Vt config.yml.
+config-flavor: V2
+config-version: 2

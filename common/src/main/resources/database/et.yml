@@ -1,0 +1,75 @@
+# Grimi andmehoidla. Valitud taustsüsteemide seaded asuvad kaustas databases/.
+database:
+  enabled: true
+
+  # Vali igale andmeliigile sobiv andmehoidla. Vaikimisi kasutatakse kohalikku SQLite'i.
+  routing:
+    violation: sqlite
+    session: sqlite
+    player-identity: sqlite
+    setting: sqlite
+    blob: none
+
+  # Seansside eraldamise ja aktiivsuse kontrollimise ajad millisekundites.
+  session:
+    gap-ms: 600000
+    scope-per-server: true
+    heartbeat-interval-ms: 30000
+
+  # Serveri püsiva UUID kaitse. Ära kasuta töötavates serverites sama identiteeti.
+  ownership:
+    enforce-persistent-uuid-ownership: true
+    duplicate-persistent-uuid-action: disable-storage
+    renew-interval-ms: 10000
+    lease-ttl-ms: 20000
+    startup-wait-ms: 20000
+    safety-margin-ms: 5000
+    stale-startup-ttl-ms: 30000
+    recovery-sweep-interval-ms: 60000
+    cleanup-other-servers: true
+
+  # Kirjutusjärjekord, kirjete paketi suurus ja salvestamise sagedus.
+  write-path:
+    queue-capacity: 16384
+    batch-size: 256
+    flush-interval-ms: 1000
+    warn-rate-ms: 10000
+    shutdown-drain-timeout-ms: 5000
+    wait-strategy: BLOCKING
+
+  # Andmete säilitusaeg päevades. Kontrolli väärtusi enne automaatse kustutamise lubamist.
+  retention:
+    session:
+      enabled: true
+      max-age-days: 90
+    violation:
+      enabled: true
+      max-age-days: 365
+    player-identity:
+      enabled: false
+    setting:
+      enabled: false
+    blob:
+      enabled: true
+      max-age-days: 30
+
+  # Andmete teisaldamise seaded. Ajalimiit 0 tähendab piiranguta aega.
+  migration:
+    skip: false
+    max-duration-ms: 0
+
+  # Mängijanimede tuvastamise järjekord.
+  name-resolution:
+    chain: [local-cache, offline-mode-uuid]
+
+  # Ajaloo lehekülje suurus ja rikkumiste rühmitamise aeg.
+  history:
+    entries-per-page: 15
+    group-interval-ms: 30000
+
+  # Ajaloo vaates kuvatav serveri nimi.
+  server-name: "ChangeMe"
+
+# Skeemi tunnused. Vt config.yml.
+config-flavor: V2
+config-version: 1

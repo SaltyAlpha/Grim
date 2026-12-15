@@ -10,6 +10,9 @@ alerts:
     # Dit bepaalt of/hoe waarschuwingen worden gedeeld tussen servers die zijn verbonden met je proxy.
     # Je moet 'bungee-plugin-message-channel' ingeschakeld hebben in je Velocity-configuratie als Velocity in gebruik is.
     proxy:
+        # Gebruik op alle deelnemende servers dezelfde willekeurige sleutel van minstens 32 tekens.
+        # Een lege sleutel schakelt het delen van waarschuwingen uit. Deel de sleutel nooit met clients.
+        secret: ""
         # Moeten er waarschuwingen worden verzonden naar andere servers die verbonden zijn met je proxy?
         send: false
         # Moeten de waarschuwingen die worden ontvangen van andere servers worden aangekondigd op deze server?
@@ -54,6 +57,10 @@ disable-pong-cancelling: false
 # moet je dit op true zetten om te voorkomen dat Grim ze overschrijft met lucht/echte blokken.
 # Dit forceert het gebruik van een "NoOp" (No Operation) handler tenzij er een aangepaste via de API wordt geleverd.
 disable-default-resync-handler: false
+
+# Alleen Fabric: gebruik Polymer om aangepaste blokken bij het synchroniseren te vertalen.
+# Is de netwerkfunctie van Polymer uitgeschakeld? Stel dit dan in op false en herlaad Grim.
+polymer-hook: true
 
 # Moet het dubbele bewegingspakket worden geannuleerd?
 # Mojang heeft dit probleem opgelost in 1.21. Dit was hun poging om de "bucket desync" op te lossen. https://bugs.mojang.com/browse/MC-12363

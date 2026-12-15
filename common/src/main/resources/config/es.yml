@@ -10,6 +10,9 @@ alerts:
     # This controls whether/how alerts are shared between servers connected to your proxy.
     # You must have 'bungee-plugin-message-channel' enabled in your Velocity's configuration if Velocity is in use.
     proxy:
+        # Usa la misma clave aleatoria de al menos 32 caracteres en todos los servidores participantes.
+        # Si está vacía, se desactiva el envío y la recepción de alertas. No la compartas con los clientes.
+        secret: ""
         # Should alerts be sent to other servers connected to your proxy?
         send: false
         # Should the alerts received from other servers be announced to this server?
@@ -55,6 +58,10 @@ disable-pong-cancelling: false
 # deberías establecer esto en true para evitar que Grim los sobrescriba con aire o bloques reales.
 # Esto fuerza el uso de un manejador "NoOp" (Sin Operación) a menos que se proporcione uno personalizado vía API.
 disable-default-resync-handler: false
+
+# Solo Fabric: usa Polymer para traducir bloques personalizados al resincronizar.
+# Si la red de Polymer está desactivada, pon este valor en false y recarga Grim.
+polymer-hook: true
 
 # Should the duplicate movement packet be cancelled?
 # Mojang has fixed this issue in 1.21. This was their attempt to fix the "bucket desync". https://bugs.mojang.com/browse/MC-12363

@@ -10,6 +10,9 @@ alerts:
     # Określa, czy i w jaki sposób alerty są udostępniane pomiędzy serwerami połączonymi z Twoim serwerem proxy.
     # Jeśli korzystasz z Velocity, musisz włączyć opcję „bungee-plugin-message-channel” w konfiguracji Velocity.
     proxy:
+        # Na wszystkich połączonych serwerach użyj tego samego losowego klucza (co najmniej 32 znaki).
+        # Pusta wartość wyłącza wymianę alertów. Nigdy nie udostępniaj klucza klientom.
+        secret: ""
         # Czy alerty powinny być wysyłane do innych serwerów podłączonych do Twojego serwera proxy?
         send: false
         # Czy alerty otrzymywane z innych serwerów powinny być przekazywane temu serwerowi?
@@ -54,6 +57,10 @@ disable-pong-cancelling: false
 # powinieneś ustawić tę opcję na true, aby uniemożliwić Grimowi nadpisywanie ich blokami air/real.
 # Wymusza to użycie procedury obsługi „NoOp” (No Operation), chyba że zostanie ona udostępniona za pośrednictwem API.
 disable-default-resync-handler: false
+
+# Tylko Fabric: użyj Polymer do tłumaczenia niestandardowych bloków przy ponownej synchronizacji.
+# Jeśli funkcja sieciowa Polymer jest wyłączona, ustaw false i przeładuj Grim.
+polymer-hook: true
 
 # Czy zduplikowany pakiet ruchu powinien zostać anulowany?
 # Mojang naprawił ten problem w wersji 1.21. To była ich próba naprawienia „desynchronizacji kontenera”. https://bugs.mojang.com/browse/MC-12363
