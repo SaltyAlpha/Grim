@@ -24,7 +24,7 @@ verbose:
 check-for-updates: true
 
 client-brand:
-    # Das bedeutet, dass die Marke nicht an die Betreiber weitergegeben wird, wenn die Marke mit den folgenden Regexes übereinstimmt
+    # Für Client-Kennungen, die zu einem dieser regulären Ausdrücke passen, blendet Grim die Beitrittsmeldung aus.
     ignored-clients:
         - "^vanilla$"
         - "^fabric$"
